@@ -301,6 +301,13 @@ func checkHost(h *ckrecord.Host) string {
 	if h.Hostname != "" && len(h.Hostname) > 253 {
 		return "hostname is longer than 253 characters"
 	}
+	for _, values := range [][]string{h.Aliases, h.IPs, h.MACs} {
+		for _, value := range values {
+			if strings.TrimSpace(value) == "" {
+				return "host has an empty alias, IP address or MAC address"
+			}
+		}
+	}
 	if h.Type != "" && !slices.Contains(model.AssetTypes, string(h.Type)) {
 		return fmt.Sprintf("host type %q is not an asset type", h.Type)
 	}
@@ -316,6 +323,9 @@ func checkComponent(c *ckrecord.Component) string {
 	}
 	if c.Hostname == "" && c.IP == "" {
 		return "component has no hostname or IP address"
+	}
+	if c.Hostname == "" && strings.TrimSpace(c.IP) == "" {
+		return "component has an empty IP address"
 	}
 	if c.Product == "" && c.Manufacturer == "" && c.Model == "" && c.CPE == "" && c.ProductID == "" {
 		return "component has no product, manufacturer, model, CPE or product ID"
@@ -341,6 +351,9 @@ func checkService(s *ckrecord.Service) string {
 	}
 	if s.Hostname == "" && s.IP == "" {
 		return "service has no hostname or IP address"
+	}
+	if s.Hostname == "" && strings.TrimSpace(s.IP) == "" {
+		return "service has an empty IP address"
 	}
 	if s.Scanner != "" && !scannerName(s.Scanner) {
 		return fmt.Sprintf("scanner %q is not a scanner name", s.Scanner)
