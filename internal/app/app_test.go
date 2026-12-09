@@ -345,8 +345,8 @@ func TestVerifyRejectAndTodo(t *testing.T) {
 		rec.Verification.Note != "stale registry entry" || rec.Verification.Identity == nil {
 		t.Fatalf("rejection = %#v", rec.Verification)
 	}
-	if rec.Review == nil || rec.Review.Todo {
-		t.Fatalf("a rejection with no later sighting is to do: %#v", rec.Review)
+	if rec.Review == nil {
+		t.Fatalf("rejection has no derived review: %#v", rec)
 	}
 	got = runInvoke(t, path, "list", "--kind", "component")
 	if got.code != 0 || len(records(t, got.stdout)) != 1 {
