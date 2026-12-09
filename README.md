@@ -57,6 +57,11 @@ known false positive as new. `component get --todo` prints only the components
 that need a person; the to-do state is always derived from the current
 observations and the stored decision, never stored itself.
 
+A command that changes one named record also takes `--if-rev <rev>`: pass the
+record's printed `rev` to refuse the change if the record changed since it was
+read. `inventory-tui` uses this for verification, rejection and version
+corrections.
+
 `asset merge <source> --into <target>` corrects an asset split by mistake. The
 target's hand-written values win, its empty members are filled from the source,
 and the source hostname and aliases remain aliases. Services at the same port

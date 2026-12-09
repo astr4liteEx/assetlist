@@ -180,6 +180,27 @@ func revision(rec *model.Record) string {
 	return sum
 }
 
+// ifRev refuses a change to a record whose rev is not the one the caller
+// read. The command's normal save still refuses a file changed underneath it;
+// this closes the gap between the view a caller showed and the record it
+// decides about.
+func ifRev(cmd *cobra.Command, rec *model.Record) error {
+	want := flag(cmd, "if-rev")
+	if want == "" {
+		return nil
+	}
+	if got := revision(rec); got != want {
+		return report(cmd, filePath(cmd), 0, "rev", "%s changed since it was read; refreshed, try again", rec.ID)
+	}
+	return nil
+}
+
+// addIfRev gives a command the per-record revision flag. It is only useful
+// on a command that changes one named record.
+func addIfRev(cmd *cobra.Command) {
+	cmd.Flags().String("if-rev", "", "Refuse the change if the record's rev is not this one")
+}
+
 func revisionHash(b []byte) string {
 	const hex = "0123456789abcdef"
 	h := uint64(1469598103934665603)
@@ -293,6 +314,9 @@ func assetCommand() *cobra.Command {
 		if r == nil {
 			return report(cmd, s.Path, 0, "exists", "there is no asset %s", args[0])
 		}
+		if err := ifRev(cmd, r); err != nil {
+			return err
+		}
 		next := r.Clone()
 		switch member {
 		case "hostname":
@@ -311,6 +335,7 @@ func assetCommand() *cobra.Command {
 		}
 		return finish(cmd, s, next)
 	}
+	addIfRev(set)
 	return noun
 }
 
@@ -475,6 +500,9 @@ func componentCommand() *cobra.Command {
 			if c == nil {
 				return report(cmd, s.Path, 0, "exists", "there is no component %s", args[0])
 			}
+			if err := ifRev(cmd, c); err != nil {
+				return err
+			}
 			next := c.Clone()
 			if next.Overrides == nil {
 				next.Overrides = map[string]any{}
@@ -513,6 +541,8 @@ func componentCommand() *cobra.Command {
 	}
 	set.RunE = edit(false)
 	unset.RunE = edit(true)
+	addIfRev(set)
+	addIfRev(unset)
 	return noun
 }
 

@@ -91,11 +91,15 @@ func verifyCommand() *cobra.Command {
 	cmd.Args = cobra.MinimumNArgs(1)
 	cmd.Flags().String("note", "", "How it was checked (required)")
 	addIdentityFlags(cmd)
+	addIfRev(cmd)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		note := strings.TrimSpace(flag(cmd, "note"))
 		if note == "" {
 			return cli.Usagef("verify needs --note saying how it was checked")
+		}
+		if flag(cmd, "if-rev") != "" && len(args) > 1 {
+			return cli.Usagef("--if-rev names one record; verify one component at a time")
 		}
 		overrides, err := overridesFromFlags(cmd)
 		if err != nil {
@@ -111,6 +115,9 @@ func verifyCommand() *cobra.Command {
 			c := s.Get(model.KindComponent, id)
 			if c == nil {
 				return report(cmd, s.Path, 0, "exists", "there is no component %s", id)
+			}
+			if err := ifRev(cmd, c); err != nil {
+				return err
 			}
 			next := c.Clone()
 			if len(overrides) > 0 {
@@ -145,11 +152,15 @@ func rejectCommand() *cobra.Command {
 		"inventory component reject C-009 --note \"removed, stale registry entry\"", record.RoleSink)
 	cmd.Args = cobra.MinimumNArgs(1)
 	cmd.Flags().String("note", "", "How it was checked (required)")
+	addIfRev(cmd)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		note := strings.TrimSpace(flag(cmd, "note"))
 		if note == "" {
 			return cli.Usagef("reject needs --note saying how it was checked")
+		}
+		if flag(cmd, "if-rev") != "" && len(args) > 1 {
+			return cli.Usagef("--if-rev names one record; reject one component at a time")
 		}
 		s, err := open(cmd)
 		if err != nil {
@@ -161,6 +172,9 @@ func rejectCommand() *cobra.Command {
 			c := s.Get(model.KindComponent, id)
 			if c == nil {
 				return report(cmd, s.Path, 0, "exists", "there is no component %s", id)
+			}
+			if err := ifRev(cmd, c); err != nil {
+				return err
 			}
 			projection := model.Project(c, s.Records())
 			if err := projection.Identity.Validate(); err != nil {

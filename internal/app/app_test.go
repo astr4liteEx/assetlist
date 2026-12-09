@@ -380,6 +380,56 @@ func TestVerifyRejectAndTodo(t *testing.T) {
 	}
 }
 
+func TestIfRevRefusesStaleChanges(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	mustRun(t, path, "init")
+	mustRun(t, path, "asset", "add", "--hostname", "web01.example.test")
+	mustRun(t, path, "component", "add", "--type", "software", "--asset", "A-001",
+		"--product", "nginx", "--version", "1.0", "--unverified")
+
+	got := runInvoke(t, path, "component", "get", "C-001")
+	rev := records(t, got.stdout)[0].Rev
+	if rev == "" {
+		t.Fatal("component get printed no rev")
+	}
+	stale := "0" + rev[1:]
+	if stale == rev {
+		stale = "1" + rev[1:]
+	}
+
+	got = runInvoke(t, path, "component", "verify", "C-001", "--if-rev", stale, "--note", "checked")
+	if got.code != 1 || !strings.Contains(got.stderr, "changed since it was read") {
+		t.Fatalf("stale verify = %d, %q; want exit 1 and changed since it was read", got.code, got.stderr)
+	}
+	got = runInvoke(t, path, "component", "get", "C-001")
+	if rec := records(t, got.stdout)[0]; rec.Verification == nil || rec.Verification.State != "unverified" {
+		t.Fatalf("stale verify changed the decision: %#v", rec.Verification)
+	}
+
+	got = runInvoke(t, path, "component", "verify", "C-001", "--if-rev", rev, "--note", "checked the version page")
+	if got.code != 0 {
+		t.Fatalf("verify with the read rev = %d, %q", got.code, got.stderr)
+	}
+	got = runInvoke(t, path, "component", "get", "C-001")
+	rec := records(t, got.stdout)[0]
+	if rec.Verification == nil || rec.Verification.State != "verified" {
+		t.Fatalf("verify with the read rev = %#v", rec.Verification)
+	}
+
+	got = runInvoke(t, path, "component", "set", "C-001", "version", "1.1", "--if-rev", stale)
+	if got.code != 1 || !strings.Contains(got.stderr, "changed since it was read") {
+		t.Fatalf("stale set = %d, %q; want exit 1", got.code, got.stderr)
+	}
+	got = runInvoke(t, path, "component", "set", "C-001", "version", "1.1", "--if-rev", rec.Rev)
+	if got.code != 0 {
+		t.Fatalf("set with the read rev = %d, %q", got.code, got.stderr)
+	}
+	got = runInvoke(t, path, "component", "reject", "C-001", "C-002", "--if-rev", rev, "--note", "checked")
+	if got.code != 2 || !strings.Contains(got.stderr, "one component at a time") {
+		t.Fatalf("verify several with --if-rev = %d, %q; want exit 2", got.code, got.stderr)
+	}
+}
+
 func TestBulkAddFromFile(t *testing.T) {
 	fixture := filepath.Join("..", "..", "testdata", "bulk-components.jsonl")
 	path := filepath.Join(t.TempDir(), "inventory.jsonl")
