@@ -24,13 +24,14 @@ func runInvoke(t *testing.T, path string, args ...string) result {
 }
 
 type identity struct {
-	AssetID  string `json:"asset_id"`
-	Product  string `json:"product"`
-	Version  string `json:"version"`
-	CPE      string `json:"cpe"`
-	Path     string `json:"path"`
-	Port     int    `json:"port"`
-	Protocol string `json:"protocol"`
+	AssetID   string `json:"asset_id"`
+	ServiceID string `json:"service_id"`
+	Product   string `json:"product"`
+	Version   string `json:"version"`
+	CPE       string `json:"cpe"`
+	Path      string `json:"path"`
+	Port      int    `json:"port"`
+	Protocol  string `json:"protocol"`
 }
 
 type verification struct {
@@ -41,8 +42,13 @@ type verification struct {
 }
 
 type review struct {
-	Todo    bool     `json:"todo"`
-	Reasons []string `json:"reasons"`
+	Todo       bool            `json:"todo"`
+	Reasons    []string        `json:"reasons"`
+	NotSeen    bool            `json:"not_seen"`
+	Assessment json.RawMessage `json:"assessment"`
+	Conflicts  []struct {
+		Member string `json:"member"`
+	} `json:"conflicts"`
 }
 
 type recordView struct {
@@ -51,12 +57,17 @@ type recordView struct {
 	ID            string         `json:"id"`
 	Rev           string         `json:"rev"`
 	Hostname      string         `json:"hostname"`
+	Aliases       []string       `json:"aliases"`
+	IPs           []string       `json:"ips"`
 	Site          string         `json:"site"`
 	Type          string         `json:"type"`
 	AssetID       string         `json:"asset_id"`
 	ServiceID     string         `json:"service_id"`
+	Port          int            `json:"port"`
+	Protocol      string         `json:"protocol"`
 	Product       string         `json:"product"`
 	Version       string         `json:"version"`
+	Notes         string         `json:"notes"`
 	Overrides     map[string]any `json:"overrides"`
 	Identity      *identity      `json:"identity"`
 	Verification  *verification  `json:"verification"`

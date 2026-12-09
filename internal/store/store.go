@@ -196,8 +196,80 @@ func (s *Store) Add(rec *model.Record) error {
 	return nil
 }
 
+// Remove deletes a record of one kind that nothing else needs. Historical
+// members, such as a verification's frozen identity, are decisions and not
+// references: they may still name the removed ID. The ID is not reused.
+func (s *Store) Remove(kind, id string) error {
+	e := s.byID[id]
+	if e == nil || e.rec.Kind != kind {
+		return fmt.Errorf("%s is not a %s here", id, kind)
+	}
+	for _, r := range s.Records() {
+		if r.ID != id && refersTo(r, id) {
+			return fmt.Errorf("%s is used by %s", id, r.ID)
+		}
+	}
+	for i, candidate := range s.entries {
+		if candidate == e {
+			s.entries = append(s.entries[:i], s.entries[i+1:]...)
+			break
+		}
+	}
+	delete(s.byID, id)
+	return nil
+}
+
+// refersTo reports whether a record's current members name id. A frozen
+// verification identity or an assessed identity is history, not a reference.
+func refersTo(r *model.Record, id string) bool {
+	if r.AssetID == id || r.ServiceID == id || r.ComponentID == id || r.SubjectID == id {
+		return true
+	}
+	return r.Source != nil && r.Source.ScanID == id
+}
+
+// Retarget moves an observation's asset and service references. What the
+// source saw, including its identity, claim, date, source and component,
+// stays untouched. Asset merge and split use this; import never does.
+func (s *Store) Retarget(rec *model.Record) error {
+	old := s.byID[rec.ID]
+	if old == nil || old.rec.Kind != model.KindObservation || rec.Kind != model.KindObservation {
+		return fmt.Errorf("%s is not an observation here", rec.ID)
+	}
+	if !sameApartFromPlace(old.rec, rec) {
+		return fmt.Errorf("%s is an observation; only its asset and service can move", rec.ID)
+	}
+	clone := rec.Clone()
+	if err := clone.Validate(); err != nil {
+		return err
+	}
+	if err := s.checkReferences(clone); err != nil {
+		return err
+	}
+	old.rec, old.raw = clone, nil
+	return nil
+}
+
+// sameApartFromPlace compares every stored member of two observations except
+// the asset and service they are attached to.
+func sameApartFromPlace(a, b *model.Record) bool {
+	left, right := a.Clone(), b.Clone()
+	left.AssetID, left.ServiceID = "", ""
+	right.AssetID, right.ServiceID = "", ""
+	leftBytes, err := model.Encode(left)
+	if err != nil {
+		return false
+	}
+	rightBytes, err := model.Encode(right)
+	if err != nil {
+		return false
+	}
+	return bytes.Equal(leftBytes, rightBytes)
+}
+
 // Put replaces an existing record of the same kind. An observation cannot be
-// changed; only a new sighting is added.
+// changed; only its place may move through Retarget, and a new sighting is
+// otherwise added.
 func (s *Store) Put(rec *model.Record) error {
 	old := s.byID[rec.ID]
 	if old == nil {

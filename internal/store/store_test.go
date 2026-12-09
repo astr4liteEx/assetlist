@@ -266,6 +266,23 @@ func TestObservationsAreAppendOnly(t *testing.T) {
 	if err := s.Put(o); err == nil || !strings.Contains(err.Error(), "append-only") {
 		t.Fatalf("Put(observation) = %v, want an append-only error", err)
 	}
+	if err := s.Retarget(o); err == nil || !strings.Contains(err.Error(), "only its asset and service can move") {
+		t.Fatalf("Retarget(observation with a new value) = %v, want an append-only error", err)
+	}
+	moved := s.Get(model.KindObservation, "O-001").Clone()
+	moved.AssetID = "A-002"
+	if err := s.Add(&model.Record{Kind: model.KindAsset, SchemaVersion: model.SchemaVersion, Hostname: "web02.example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Retarget(moved); err != nil {
+		t.Fatalf("Retarget(observation) = %v", err)
+	}
+	if s.Get(model.KindObservation, "O-001").AssetID != "A-002" {
+		t.Error("Retarget did not move the observation's asset")
+	}
+	if s.Get(model.KindObservation, "O-001").Identity.Version != "8.5.62" {
+		t.Error("Retarget changed what the source saw")
+	}
 }
 
 func TestIDsAreNotReused(t *testing.T) {

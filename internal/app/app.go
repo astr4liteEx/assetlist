@@ -220,7 +220,9 @@ func assetCommand() *cobra.Command {
 	add := command("add", "Add an asset by hand", "inventory asset add --hostname web01 --ip 192.0.2.10", record.RoleSink)
 	get := command("get [<id>...]", "Print assets, all or some", "inventory asset get", "inventory asset get A-001")
 	set := command("set <id> <member> <value>", "Fill in an asset member", "inventory asset set A-001 site headquarters", record.RoleSink)
-	noun.AddCommand(add, get, set)
+	merge := assetMergeCommand()
+	split := assetSplitCommand()
+	noun.AddCommand(add, get, set, merge, split)
 
 	add.Flags().String("hostname", "", "The asset's best name")
 	add.Flags().StringArray("alias", nil, "Another name for it")
