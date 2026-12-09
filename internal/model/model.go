@@ -71,11 +71,12 @@ type Record struct {
 	ID            string `json:"id,omitzero"`
 
 	// Asset.
-	Hostname string   `json:"hostname,omitzero"`
-	Aliases  []string `json:"aliases,omitzero"`
-	IPs      []string `json:"ips,omitzero"`
-	MACs     []string `json:"macs,omitzero"`
-	Site     string   `json:"site,omitzero"`
+	Hostname string       `json:"hostname,omitzero"`
+	Aliases  []string     `json:"aliases,omitzero"`
+	IPs      []string     `json:"ips,omitzero"`
+	MACs     []string     `json:"macs,omitzero"`
+	Site     string       `json:"site,omitzero"`
+	Scope    []ScopeEntry `json:"scope,omitzero"`
 
 	// Component, service and asset.
 	Type      string `json:"type,omitzero"`
@@ -101,6 +102,9 @@ type Record struct {
 	ComponentID string    `json:"component_id,omitzero"`
 	Identity    *Identity `json:"identity,omitzero"`
 	Claim       *Claim    `json:"claim,omitzero"`
+	// Fingerprint identifies one imported sighting so that importing the
+	// same scan again appends nothing twice.
+	Fingerprint string `json:"fingerprint,omitzero"`
 
 	// An assessment.
 	SubjectID   string     `json:"subject_id,omitzero"`
@@ -120,6 +124,7 @@ type Record struct {
 
 	// A scan.
 	File     string `json:"file,omitzero"`
+	Scanner  string `json:"scanner,omitzero"`
 	Started  string `json:"started,omitzero"`
 	Ended    string `json:"ended,omitzero"`
 	Hosts    int    `json:"hosts,omitzero"`
@@ -141,6 +146,16 @@ func (r Record) RecordSchemaVersion() int { return SchemaVersion }
 type Source struct {
 	Type   string `json:"type"`
 	ScanID string `json:"scan_id,omitzero"`
+}
+
+// ScopeEntry is one rpt scope row that names an asset. Ranges have no asset
+// to attach to, so they do not become entries.
+type ScopeEntry struct {
+	Source   string `json:"source"`
+	ID       string `json:"id,omitzero"`
+	Host     string `json:"host"`
+	Port     int    `json:"port,omitzero"`
+	Protocol string `json:"protocol,omitzero"`
 }
 
 // Identity is one exact component identity. A component's place is its
@@ -178,6 +193,9 @@ type Claim struct {
 	CheckID      string   `json:"check_id,omitzero"`
 	Title        string   `json:"title,omitzero"`
 	Severity     string   `json:"severity,omitzero"`
+	Product      string   `json:"product,omitzero"`
+	CPE          string   `json:"cpe,omitzero"`
+	Version      string   `json:"version,omitzero"`
 	CVE          []string `json:"cve,omitzero"`
 	CWE          []string `json:"cwe,omitzero"`
 	CVSS         *CVSS    `json:"cvss,omitzero"`
@@ -233,7 +251,8 @@ type CVE struct {
 }
 
 var (
-	idPattern = regexp.MustCompile(`^[A-Z]{1,3}-[0-9]{3,}$`)
+	idPattern      = regexp.MustCompile(`^[A-Z]{1,3}-[0-9]{3,}$`)
+	scannerPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 )
 
 // Decode reads one stored record and checks its form.
@@ -304,6 +323,17 @@ func (r *Record) Validate() error {
 		}
 		if r.Type != "" && !slices.Contains(AssetTypes, r.Type) {
 			return fmt.Errorf("type: %q is not an asset type", r.Type)
+		}
+		for _, e := range r.Scope {
+			if e.Source == "" || e.Host == "" {
+				return fmt.Errorf("scope: an entry needs its source and host")
+			}
+			if e.Port != 0 && (e.Port < 1 || e.Port > 65535) {
+				return fmt.Errorf("scope: port %d is not a port", e.Port)
+			}
+			if e.Protocol != "" && !slices.Contains(Protocols, e.Protocol) {
+				return fmt.Errorf("scope: protocol %q is not tcp or udp", e.Protocol)
+			}
 		}
 	case KindComponent:
 		if !slices.Contains(ComponentTypes, r.Type) {
@@ -388,6 +418,9 @@ func (r *Record) Validate() error {
 		}
 		if r.Depth < 0 {
 			return fmt.Errorf("depth: cannot be negative")
+		}
+		if r.Scanner != "" && !scannerPattern.MatchString(r.Scanner) {
+			return fmt.Errorf("scanner: %q is not a scanner name", r.Scanner)
 		}
 	}
 	return nil
