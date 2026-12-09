@@ -1,0 +1,5 @@
+{"kind":"host","ips":["192.0.2.1"],"type":"network-device","scanner":"nessus","observed_at":"2026-02-11T10:00:00Z","schema_version":1}
+{"kind":"component","type":"os","ip":"192.0.2.1","product":"Cisco IOS XE","version":"17.3.4","cpe":"cpe:/o:cisco:ios_xe","scanner":"nessus","observed_at":"2026-02-11T10:00:00Z","schema_version":1}
+{"kind":"component","type":"hardware","ip":"192.0.2.1","manufacturer":"Cisco","model":"C9300","scanner":"nessus","observed_at":"2026-02-11T10:00:00Z","schema_version":1}
+{"kind":"service","ip":"192.0.2.1","port":443,"protocol":"tcp","name":"https","scanner":"nessus","observed_at":"2026-02-11T10:00:00Z","schema_version":1}
+{"kind":"component","type":"software","ip":"192.0.2.1","product":"nginx","version":"1.24.0","cpe":"cpe:/a:nginx:nginx","port":443,"protocol":"tcp","scanner":"nessus","observed_at":"2026-02-11T10:00:00Z","schema_version":1}

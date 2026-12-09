@@ -40,6 +40,7 @@ func NewTool() *cli.Tool {
 		SchemaVersions: schemaVersions(),
 		Commands: []*cobra.Command{
 			initCommand(),
+			importCommand(),
 			assetCommand(),
 			componentCommand(),
 			listCommand(),
@@ -94,9 +95,15 @@ func command(use, short, example string, roles ...string) *cobra.Command {
 
 // emitProblem writes one problem on both streams.
 func emitProblem(cmd *cobra.Command, path string, line int, rule, format string, a ...any) error {
+	return emitProblemAt(cmd, path, line, rule, record.Error, format, a...)
+}
+
+// emitProblemAt writes one problem at a level on both streams. A warning
+// does not change the exit code; a caller that reports an error exits 1.
+func emitProblemAt(cmd *cobra.Command, path string, line int, rule string, level record.Level, format string, a ...any) error {
 	p := record.Problem{
 		Kind: record.KindProblem, SchemaVersion: 1, Path: path, Line: line,
-		Rule: rule, Level: record.Error, Message: fmt.Sprintf(format, a...), Command: "inventory",
+		Rule: rule, Level: level, Message: fmt.Sprintf(format, a...), Command: "inventory",
 	}
 	if err := record.Emit(cmd.OutOrStdout(), p); err != nil {
 		return err

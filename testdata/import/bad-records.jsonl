@@ -1,0 +1,3 @@
+{"kind":"host","hostname":"","scanner":"nessus","observed_at":"2026-02-13T10:00:00Z","schema_version":1}
+not json
+{"kind":"finding","title":"not for the inventory"}

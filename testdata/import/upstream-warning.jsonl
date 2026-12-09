@@ -1,0 +1,2 @@
+{"kind":"problem","path":"scan.nessus","rule":"input","level":"warning","message":"a host reported no plugin output","command":"nessie","schema_version":1}
+{"kind":"host","hostname":"web02.example.test","ips":["192.0.2.11"],"type":"server","scanner":"nessus","observed_at":"2026-02-11T10:00:00Z","schema_version":1}

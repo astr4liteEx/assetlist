@@ -1,0 +1,2 @@
+{"kind":"host","hostname":"db01.example.test","ips":["192.0.2.10"],"macs":["00:00:5e:00:53:99"],"type":"server","scanner":"nessus","observed_at":"2026-03-01T10:00:00Z","schema_version":1}
+{"kind":"component","type":"software","hostname":"db01.example.test","ip":"192.0.2.10","product":"PostgreSQL","version":"16.2","cpe":"cpe:/a:postgresql:postgresql","path":"/var/lib/postgresql","port":5432,"protocol":"tcp","scanner":"nessus","observed_at":"2026-03-01T10:00:00Z","schema_version":1}
