@@ -43,6 +43,7 @@ func NewTool() *cli.Tool {
 			importCommand(),
 			assetCommand(),
 			componentCommand(),
+			summaryCommand(),
 			listCommand(),
 			showCommand(),
 		},
@@ -63,6 +64,7 @@ func schemaVersions() map[string]int {
 	for _, kind := range model.Kinds {
 		out[kind.Name] = model.SchemaVersion
 	}
+	out[summaryKind] = summarySchemaVersion
 	return out
 }
 

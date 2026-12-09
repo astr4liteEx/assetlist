@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/astr4liteEx/inventory/schema/inventory-summary.schema.json",
+  "title": "inventory summary row",
+  "description": "One row of the report table: a product and version, the finding it belongs to, its CVEs and support, and the verified assets it affects.",
+  "type": "object",
+  "properties": {
+    "kind": {"const": "inventory-summary"},
+    "schema_version": {"const": 1},
+    "id": {
+      "type": "string",
+      "pattern": "^SUM-[0-9a-f]{16}$",
+      "description": "Stable row identity: a hash of the finding, report identity and assessment facts, not of the affected assets."
+    },
+    "finding": {
+      "enum": ["network-device", "operating-system", "hardware", "software"]
+    },
+    "product": {"type": "string"},
+    "version": {"type": "string"},
+    "cves": {
+      "type": "object",
+      "properties": {
+        "checked_at": {"type": "string"},
+        "cpe": {"type": "string"},
+        "status": {"type": "string"},
+        "seen": {"type": "string"},
+        "total": {"type": "integer", "minimum": 0},
+        "undetermined": {"type": "integer", "minimum": 0},
+        "worst_severity": {"type": "string"},
+        "known_exploited": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "fixed_version": {"type": "string"},
+        "top": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {"type": "string", "minLength": 1},
+              "name": {"type": "string"},
+              "severity": {"type": "string"},
+              "cvss": {"type": "number", "minimum": 0, "maximum": 10},
+              "known_exploited": {"type": "boolean"},
+              "public_exploit": {"type": "boolean"}
+            },
+            "required": ["id"],
+            "additionalProperties": true
+          }
+        },
+        "error": {"type": "string"}
+      },
+      "required": ["total"],
+      "additionalProperties": true
+    },
+    "unsupported": {"enum": ["yes", "no", "unless-extended", "unknown"]},
+    "eol_date": {"type": "string"},
+    "support": {
+      "type": "object",
+      "properties": {
+        "phase": {"type": "string"},
+        "ends": {"type": "string"},
+        "extended": {"type": "string"},
+        "extended_ends": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "latest": {"type": "string"},
+    "outdated": {"type": "string"},
+    "action": {"type": "string"},
+    "stale": {"type": "boolean"},
+    "assessment_status": {"enum": ["current", "stale", "missing"]},
+    "verified": {"type": "boolean"},
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "asset_id": {"type": "string", "minLength": 1},
+          "hostname": {"type": "string"},
+          "ips": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1}
+          },
+          "id": {"type": "string", "minLength": 1}
+        },
+        "required": ["asset_id", "id"],
+        "additionalProperties": true
+      }
+    },
+    "verification": {
+      "type": "object",
+      "properties": {
+        "state": {"enum": ["verified", "unverified"]},
+        "decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "component_id": {"type": "string", "minLength": 1},
+              "at": {"type": "string"},
+              "note": {"type": "string"}
+            },
+            "required": ["component_id"],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": ["state"],
+      "additionalProperties": true
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "components": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "assessments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {"type": "string", "minLength": 1},
+              "component_id": {"type": "string", "minLength": 1},
+              "assessed_at": {"type": "string"},
+              "status": {"enum": ["current", "stale", "missing"]},
+              "stale": {"type": "boolean"}
+            },
+            "required": ["id", "component_id", "status"],
+            "additionalProperties": true
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {"type": "string", "minLength": 1},
+              "scan_id": {"type": "string"},
+              "seen": {"type": "string"}
+            },
+            "required": ["type"],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": ["components"],
+      "additionalProperties": true
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "member": {"type": "string", "minLength": 1},
+          "sightings": {"type": "array"}
+        },
+        "required": ["member"],
+        "additionalProperties": true
+      }
+    },
+    "not_seen": {"type": "boolean"},
+    "changed": {"type": "boolean"},
+    "reasons": {
+      "type": "array",
+      "items": {"type": "string"}
+    }
+  },
+  "required": [
+    "kind",
+    "schema_version",
+    "id",
+    "finding",
+    "product",
+    "version",
+    "cves",
+    "unsupported",
+    "eol_date",
+    "assessment_status",
+    "verified",
+    "targets",
+    "verification",
+    "provenance"
+  ],
+  "additionalProperties": true
+}
