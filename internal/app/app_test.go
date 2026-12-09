@@ -430,6 +430,28 @@ func TestIfRevRefusesStaleChanges(t *testing.T) {
 	}
 }
 
+func TestComponentNoteThroughSet(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	mustRun(t, path, "init")
+	mustRun(t, path, "asset", "add", "--hostname", "web01.example.test")
+	mustRun(t, path, "component", "add", "--type", "software", "--asset", "A-001",
+		"--product", "nginx", "--version", "1.0", "--unverified")
+
+	got := runInvoke(t, path, "component", "set", "C-001", "notes", "asked the owner")
+	if got.code != 0 {
+		t.Fatalf("set notes = %d, %q", got.code, got.stderr)
+	}
+	rec := records(t, got.stdout)[0]
+	if rec.Notes != "asked the owner" || rec.Verification.State != "unverified" ||
+		rec.Identity == nil || rec.Identity.Version != "1.0" {
+		t.Fatalf("set notes = %#v", rec)
+	}
+	got = runInvoke(t, path, "component", "unset", "C-001", "notes")
+	if got.code != 0 || records(t, got.stdout)[0].Notes != "" {
+		t.Fatalf("unset notes = %d, %q, %s", got.code, got.stderr, got.stdout)
+	}
+}
+
 func TestBulkAddFromFile(t *testing.T) {
 	fixture := filepath.Join("..", "..", "testdata", "bulk-components.jsonl")
 	path := filepath.Join(t.TempDir(), "inventory.jsonl")

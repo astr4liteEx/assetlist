@@ -489,7 +489,7 @@ func componentCommand() *cobra.Command {
 				return cli.Usagef("needs an ID, a member and a value")
 			}
 			member := args[1]
-			if !slices.Contains(model.IdentityMembers, member) {
+			if member != "notes" && !slices.Contains(model.IdentityMembers, member) {
 				return cli.Usagef("%s is not an identity member", member)
 			}
 			s, err := open(cmd)
@@ -504,6 +504,17 @@ func componentCommand() *cobra.Command {
 				return err
 			}
 			next := c.Clone()
+			if member == "notes" {
+				if clear {
+					next.Notes = ""
+				} else {
+					next.Notes = args[2]
+				}
+				if err := s.Put(next); err != nil {
+					return report(cmd, s.Path, 0, "write", "%v", err)
+				}
+				return finish(cmd, s, next)
+			}
 			if next.Overrides == nil {
 				next.Overrides = map[string]any{}
 			}
