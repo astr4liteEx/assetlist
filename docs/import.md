@@ -11,9 +11,13 @@ nessie results scan.nessus | inventory import --scan scan.nessus
 rpt scope get | inventory import
 ```
 
-One invocation is one scan. Name it with `--scan`; without it the first input
-file is the name, or `-` for stdin. A stream that names two scanners is two
-scans and is refused, so a mistake cannot hide which source said what.
+One invocation adds one scanner's records for one scan. Name it with
+`--scan`; without it the first input file is the name, or `-` for stdin. A
+stream that names two scanners is two scans and is refused, so a mistake
+cannot hide which source said what. `nessie assets` and `nessie results` for
+one scan may arrive in separate invocations: naming the same `--scan` and
+dating them the same joins the same scan record. A second scan of the same
+file on the same day needs a different name.
 
 ## What the input means
 
@@ -37,8 +41,10 @@ changed the file.
 ## The scan's identity and coverage
 
 The scan record records the scanner, the file or name, the start and end taken
-from the records' `observed_at`, the date it saw things, its coverage and its
-depth.
+from the first import's `observed_at`, the date it saw things, its coverage
+and its depth. Scanner, name, date, coverage and depth identify it; the start
+and end times are evidence, so the assets and results of one scan join even
+when their timestamps differ by a little.
 
 - `--seen YYYY-MM-DD` sets the date when the records carry no `observed_at`.
   Import never uses today's date: that would fake the order of evidence.

@@ -69,7 +69,9 @@ corrections.
 `inventory import` merges shared `host`, `component`, `service` and
 `observation` records and rpt `scope` rows. One invocation is one scan:
 `--scan` names it, `--seen` supplies a date when the records have no
-`observed_at`, `--coverage filtered` stops a partial scan proving absence, and
+`observed_at` (the same name and date join `nessie assets` and `nessie
+results` for one scan), `--coverage filtered` stops a partial scan proving
+absence, and
 `--depth` says how thorough it was. Imports append sightings and never change a
 verification, rejection or override; re-importing the same scan adds nothing
 twice. Scope rows name one host or address and stay on the asset as provenance;

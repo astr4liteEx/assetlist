@@ -238,6 +238,34 @@ func TestImportKeepsVerificationAndOverride(t *testing.T) {
 	}
 }
 
+// TestImportJoinsAssetsAndResultsForOneScan checks that two invocations for
+// one scan, assets and then claims, append to one scan record.
+func TestImportJoinsAssetsAndResultsForOneScan(t *testing.T) {
+	inventory := newInventory(t)
+	mustImportFixture(t, inventory, "scan-newer")
+	if got := len(kindRecords(t, inventory, "inventory-scan")); got != 1 {
+		t.Fatalf("scans = %d, want one", got)
+	}
+	got := runInvoke(t, inventory, "import", "--scan", "scan-newer", "--seen", "2026-02-10",
+		filepath.Join("..", "..", "testdata", "import", "claims-only.jsonl"))
+	if got.code != 0 {
+		t.Fatalf("claims import = %d, %q\n%s", got.code, got.stderr, got.stdout)
+	}
+	scans := kindRecords(t, inventory, "inventory-scan")
+	if len(scans) != 1 {
+		t.Fatalf("a claims-only import made a second scan: %#v", scans)
+	}
+	claims := 0
+	for _, o := range kindRecords(t, inventory, "inventory-observation") {
+		if o.Claim != nil && o.Claim.CheckID == "plugin-9999" {
+			claims++
+		}
+	}
+	if claims != 1 {
+		t.Fatalf("the later claim was not appended to the scan: %d", claims)
+	}
+}
+
 // TestImportOlderScanImportedLate checks that source dates, not arrival
 // order, decide the current value, and that both sightings survive.
 func TestImportOlderScanImportedLate(t *testing.T) {

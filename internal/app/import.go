@@ -666,15 +666,16 @@ func parseDate(s string) (time.Time, bool) {
 	return t, true
 }
 
-// scanRecord finds the same scan already in the file, or adds a new one. The
-// identity is the scanner, file, start, end, coverage and depth: re-importing
-// the same scan appends nothing, while a different scan of the same file does
-// not overwrite the first.
+// scanRecord finds the scan this input belongs to, or adds a new one. The
+// identity is the scanner, file, date, coverage and depth. The start and end
+// times are evidence, not identity: `nessie assets` and `nessie results` for
+// one scan arrive in separate invocations and must join the same scan record.
+// Re-importing the same scan appends nothing. A second scan of the same file
+// on the same day is named differently with --scan.
 func (p *plan) scanRecord(file, started, ended string) *model.Record {
 	for _, r := range p.s.Records() {
 		if r.Kind == model.KindScan && r.Scanner == p.scanner && r.File == file &&
-			r.Started == started && r.Ended == ended && r.Seen == p.opts.seen &&
-			r.Coverage == p.opts.coverage && r.Depth == p.opts.depth {
+			r.Seen == p.opts.seen && r.Coverage == p.opts.coverage && r.Depth == p.opts.depth {
 			return r
 		}
 	}
