@@ -16,10 +16,10 @@ file.
 
 ```sh
 go build -o ../../bin/inventory-tui ./cmd/inventory-tui
-# from the inventory repository, with ../bin on PATH:
-inventory tui
+# from the inventory repository, with an absolute bin directory on PATH:
+PATH="$PWD/../bin:$PATH" inventory tui
 # or standalone:
-inventory-tui --file ./inventory.jsonl --theme terminal
+../bin/inventory-tui --file ./inventory.jsonl --theme terminal
 ```
 
 `inventory tui` uses the extension protocol: the host finds
@@ -29,8 +29,11 @@ inventory-tui --file ./inventory.jsonl --theme terminal
 Flags: `--file` (defaults to `$INVENTORY_FILE` or `./inventory.jsonl`),
 `--theme` (`charm`, `terminal`, `light`, or a file under
 `$XDG_CONFIG_HOME/inventory/themes/`), and `--inventory` (the command to run,
-defaults to `$INVENTORY_BIN` or `inventory` on `PATH`). Colour follows
-`NO_COLOR`, `TERM` and `COLORTERM` as the command line does.
+defaults to `$INVENTORY_BIN` or `inventory` on `PATH`). At startup it resolves
+that command to an absolute executable path, so a relative `PATH` entry and a
+path containing spaces both work; if it cannot be found or executed, the TUI
+prints a clear error and exits before drawing. Colour follows `NO_COLOR`, `TERM`
+and `COLORTERM` as the command line does.
 
 ## Views and keys
 

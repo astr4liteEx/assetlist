@@ -46,13 +46,18 @@ func main() {
 		fmt.Fprintf(os.Stderr, "inventory-tui: takes no arguments, got %s\n", strings.Join(fs.Args(), " "))
 		os.Exit(2)
 	}
+	inventory, err := tui.ResolveBin(*bin)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "inventory-tui: cannot run the inventory command: %v\n", err)
+		os.Exit(2)
+	}
 	if !term.IsTerminal(os.Stdin) || !term.IsTerminal(os.Stdout) {
 		fmt.Fprintln(os.Stderr, "inventory-tui needs a terminal; run `inventory tui` from one")
 		os.Exit(2)
 	}
 
 	look, problems := shared.ThemeByName(*theme, configDir(), shared.ProfileFromEnv(os.Getenv))
-	app := tui.New(tui.Client{Bin: *bin, File: *file}, look)
+	app := tui.New(tui.Client{Bin: inventory, File: *file}, look)
 	app.SetFile(*file)
 	app.SetClip(os.Stdout)
 	if len(problems) > 0 {

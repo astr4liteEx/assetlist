@@ -8,6 +8,101 @@ import (
 	"testing"
 )
 
+func writeInventory(t *testing.T, dir string) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "inventory")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return real
+}
+
+func TestResolveBinAcceptsARelativePathEntry(t *testing.T) {
+	root := t.TempDir()
+	want := writeInventory(t, filepath.Join(root, "bin"))
+	work := filepath.Join(root, "work")
+	if err := os.Mkdir(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(work)
+	t.Setenv("PATH", "../bin")
+
+	got, err := ResolveBin("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !filepath.IsAbs(got) || got != want {
+		t.Fatalf("bin = %q, want absolute %q", got, want)
+	}
+	result := Client{Bin: got}.Run(context.Background(), []string{"component", "get"})
+	if !result.OK() {
+		t.Fatalf("resolved command did not run: %#v, %q", result, result.Message())
+	}
+}
+
+func TestResolveBinAcceptsAnAbsolutePathEntry(t *testing.T) {
+	dir := t.TempDir()
+	want := writeInventory(t, dir)
+	t.Setenv("PATH", dir)
+
+	got, err := ResolveBin("inventory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("bin = %q, want %q", got, want)
+	}
+}
+
+func TestResolveBinAcceptsAPathWithSpaces(t *testing.T) {
+	root := t.TempDir()
+	want := writeInventory(t, filepath.Join(root, "bin with spaces"))
+	work := filepath.Join(root, "work")
+	if err := os.Mkdir(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(work)
+	t.Setenv("PATH", "../bin with spaces")
+
+	got, err := ResolveBin("inventory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("bin = %q, want %q", got, want)
+	}
+	result := Client{Bin: got}.Run(context.Background(), []string{"component", "get"})
+	if !result.OK() {
+		t.Fatalf("resolved command did not run: %#v, %q", result, result.Message())
+	}
+}
+
+func TestResolveBinReportsAMissingInventory(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	_, err := ResolveBin("inventory")
+	if err == nil || !strings.Contains(err.Error(), "not found on PATH") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestResolveBinReportsANonExecutableFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "inventory")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := ResolveBin(path)
+	if err == nil || !strings.Contains(err.Error(), "not executable") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestClientRunNamesTheFileAndCapturesBothStreams(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "inventory")
@@ -61,5 +156,8 @@ func TestDefaultsComeFromTheEnvironment(t *testing.T) {
 	empty := func(string) string { return "" }
 	if got := DefaultFile(empty); got != "inventory.jsonl" {
 		t.Errorf("default file = %q", got)
+	}
+	if got := BinFromEnv(empty); got != "inventory" {
+		t.Errorf("default bin = %q", got)
 	}
 }

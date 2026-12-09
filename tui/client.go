@@ -5,8 +5,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
@@ -211,17 +214,59 @@ func appendLine(into any, raw []byte) error {
 	return nil
 }
 
-// BinFromEnv is the inventory binary the TUI should call. The extension host
-// sets INVENTORY_BIN to the executable that dispatched us; a standalone run
-// falls back to PATH.
+// BinFromEnv names the inventory binary the TUI should call. The extension
+// host sets INVENTORY_BIN to the absolute executable that dispatched us; a
+// standalone run falls back to the name inventory, which ResolveBin finds on
+// PATH.
 func BinFromEnv(getenv func(string) string) string {
 	if bin := strings.TrimSpace(getenv("INVENTORY_BIN")); bin != "" {
 		return bin
 	}
-	if bin, err := exec.LookPath("inventory"); err == nil {
-		return bin
-	}
 	return "inventory"
+}
+
+// ResolveBin finds the inventory command once at startup and turns it into an
+// absolute executable path. Go refuses to run an executable found through a
+// relative PATH entry (exec.ErrDot), so the TUI resolves that path here instead
+// of passing a bare name to every command. The name may be a path as well as a
+// name on PATH; an empty name means inventory.
+func ResolveBin(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "inventory"
+	}
+	path := name
+	if !strings.ContainsRune(name, filepath.Separator) {
+		found, err := exec.LookPath(name)
+		if err != nil && !errors.Is(err, exec.ErrDot) {
+			if errors.Is(err, exec.ErrNotFound) {
+				return "", fmt.Errorf("%s: not found on PATH", name)
+			}
+			return "", fmt.Errorf("%s: %w", name, err)
+		}
+		if found == "" {
+			return "", fmt.Errorf("%s: not found on PATH", name)
+		}
+		// ErrDot still returns the path it found; making it absolute below
+		// is what lets a relative PATH entry work.
+		path = found
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
+	}
+	real, err := filepath.EvalSymlinks(absolute)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", absolute, err)
+	}
+	info, err := os.Stat(real)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", real, err)
+	}
+	if !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
+		return "", fmt.Errorf("%s is not executable", real)
+	}
+	return real, nil
 }
 
 // DefaultFile is the inventory a standalone TUI starts on, matching the

@@ -140,7 +140,7 @@ keys:
 
 ```sh
 (cd tui && go build -o ../../bin/inventory-tui ./cmd/inventory-tui)
-PATH=../bin:$PATH inventory tui
+PATH="$PWD/../bin:$PATH" inventory tui
 ```
 
 Its Report view reads `inventory summary` with the verified-only default and
