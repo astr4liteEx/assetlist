@@ -1,0 +1,5 @@
+# Client data and build output
+inventory.jsonl
+*.inventory.jsonl
+/bin/
+/dist/
