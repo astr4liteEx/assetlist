@@ -1,6 +1,6 @@
 #!/bin/sh
-# check.sh is what CI runs. Step 6.1 has no code, so this checks the public
-# boundary and documentation only; Go checks appear when a Go module does.
+# check.sh is what CI runs: the public boundary, documentation links, shell
+# syntax and the Go module's format, build, vet and tests.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -105,10 +105,11 @@ if [ -f go.mod ]; then
 	command -v go >/dev/null 2>&1 || fail "go.mod exists but go is not installed"
 	unformatted=$(gofmt -l .)
 	[ -z "$unformatted" ] || fail "not gofmt'd: $unformatted"
+	go build ./...
 	go vet ./...
-	go test ./...
+	go test -count=1 ./...
 else
-	echo "no Go module in step 6.1; no code tests to run"
+	fail "the inventory module is missing"
 fi
 
 echo "all checks passed"
