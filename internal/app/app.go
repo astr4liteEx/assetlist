@@ -530,7 +530,7 @@ func printComponent(cmd *cobra.Command, s *store.Store, c *model.Record) error {
 }
 
 func listCommand() *cobra.Command {
-	cmd := command("list", "Print every stored record", "inventory list", "inventory list --kind inventory-component")
+	cmd := command("list", "Print every inventory record", "inventory list", "inventory list --kind inventory-component")
 	cmd.Flags().StringArray("kind", nil, "Only these kinds")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if len(args) > 0 {

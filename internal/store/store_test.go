@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -83,6 +84,46 @@ func TestLoadFixtureAllKinds(t *testing.T) {
 
 // TestLoadReportsEveryProblem makes a file with two bad lines useful: a
 // person sees all of them before fixing anything.
+// TestFixturesMatchADRCaseTable runs the stored-model cases from the ADR
+// through the hand-written files, so the fixtures are checked as evidence,
+// not only as syntactically valid lines.
+func TestFixturesMatchADRCaseTable(t *testing.T) {
+	history := loadFixture(t, "history.jsonl")
+	records := history.Records()
+	c1 := history.Get(model.KindComponent, "C-001")
+	p := model.Project(c1, records)
+	if p.Identity.Version != "2.0" {
+		t.Errorf("older scan imported late: version = %q, want 2.0", p.Identity.Version)
+	}
+	c2 := history.Get(model.KindComponent, "C-002")
+	p = model.Project(c2, records)
+	if len(p.Conflicts) != 1 || p.Conflicts[0].Member != "version" {
+		t.Errorf("disagreement: conflicts = %#v, want one about version", p.Conflicts)
+	}
+
+	coverage := loadFixture(t, "coverage.jsonl")
+	records = coverage.Records()
+	if !model.NotSeen(coverage.Get(model.KindComponent, "C-001"), records, records) {
+		t.Error("a filtered scan or a shallower complete scan was treated as proof of absence")
+	}
+
+	verification := loadFixture(t, "verification.jsonl")
+	records = verification.Records()
+	c1 = verification.Get(model.KindComponent, "C-001")
+	p = model.Project(c1, records)
+	a := model.FindAssessment(c1.ID, records)
+	review := model.ReviewComponent(c1, p, records, records, a)
+	if !review.Todo || !slices.Contains(review.Reasons, model.TodoChanged) || review.Assessment != nil {
+		t.Errorf("verified component after a later sighting: %#v", review)
+	}
+	c2 = verification.Get(model.KindComponent, "C-002")
+	p = model.Project(c2, records)
+	review = model.ReviewComponent(c2, p, records, records, nil)
+	if !review.Todo || !slices.Contains(review.Reasons, model.TodoSeenAgain) {
+		t.Errorf("rejected component seen again: %#v", review)
+	}
+}
+
 func TestLoadReportsEveryProblem(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "inventory.jsonl")
 	data := "not json\n" + `{"kind":"inventory-asset","schema_version":1,"id":"A-001","hostname":"web01.example.test"}` + "\n" + "[]\n"

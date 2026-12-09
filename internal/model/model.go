@@ -132,6 +132,11 @@ type Record struct {
 	Extra map[string]jsontext.Value `json:",embed"`
 }
 
+// RecordKind and RecordSchemaVersion make an inventory record usable with
+// chainkit's record.Emit, which fills in a missing kind and version.
+func (r Record) RecordKind() string       { return r.Kind }
+func (r Record) RecordSchemaVersion() int { return SchemaVersion }
+
 // Source says where a sighting came from.
 type Source struct {
 	Type   string `json:"type"`
