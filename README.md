@@ -14,7 +14,8 @@ The stored model is decided in
 kind, source sightings kept apart from the person's decisions, and
 verification on the component. Step 6.2 implements that model, the
 `inventory.jsonl` store and the basic commands; verification is in step 6.4,
-merging and splitting are in 6.5, and import follows in 6.3.
+merging and splitting are in 6.5, and importing shared records and scope is
+in 6.3.
 
 Keep the file local to the project, out of version control, and delete it with
 the project. Only hand-written fixtures with documentation addresses live in
@@ -29,6 +30,9 @@ after another command changed it.
 
 ```sh
 inventory init
+rpt scope get | inventory import
+{ nessie assets scan.nessus; nessie results scan.nessus; } \
+	| inventory import --scan scan.nessus
 inventory asset add --hostname web01.example.test --ip 192.0.2.10 --type server
 inventory asset get
 inventory asset set A-001 site headquarters
@@ -62,6 +66,19 @@ A command that changes one named record also takes `--if-rev <rev>`: pass the
 record's printed `rev` to refuse the change if the record changed since it was
 read. `inventory-tui` uses this for verification, rejection and version
 corrections.
+
+`inventory import` merges shared `host`, `component`, `service` and
+`observation` records and rpt `scope` rows. One invocation is one scan:
+`--scan` names it, `--seen` supplies a date when the records have no
+`observed_at` (the same name and date join `nessie assets` and `nessie
+results` for one scan), `--coverage filtered` stops a partial scan proving
+absence, and
+`--depth` says how thorough it was. Imports append sightings and never change a
+verification, rejection or override; re-importing the same scan adds nothing
+twice. Scope rows name one host or address and stay on the asset as provenance;
+range rows are warned about, because the six stored kinds have no scope store.
+Upstream error problems leave the file untouched and exit 1. See
+[docs/import.md](docs/import.md) for the matching rules and every case.
 
 `asset merge <source> --into <target>` corrects an asset split by mistake. The
 target's hand-written values win, its empty members are filled from the source,
@@ -130,6 +147,10 @@ made by [tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
   the bulk hand-addition prompt and its fixtures and tests.
 - Step 6.5: `asset merge` and `asset split`, moving observations and
   decisions atomically without rewriting the history they record.
+- Step 6.3: `inventory import`, merging shared records and rpt scope rows into
+  assets, components, services, scans and append-only observations, with the
+  rescan, older-scan, disagreeing-scanner, reused-address and filtered-scan
+  cases covered by hand-written fixtures.
 - Step 9.2: `inventory/tui`, a separate Go module with To do, Assets,
   Components and Report views. It reads and changes data only through the
   commands; verification and rejection name the record revision they read.

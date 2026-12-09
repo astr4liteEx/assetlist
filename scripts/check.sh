@@ -38,7 +38,7 @@ for pattern in 'inventory.jsonl' '*.inventory.jsonl'; do
 done
 
 echo "== documentation"
-for file in README.md AGENTS.md LICENSE .gitignore docs/adr/0001-stored-model.md scripts/check.sh; do
+for file in README.md AGENTS.md LICENSE .gitignore docs/adr/0001-stored-model.md docs/import.md scripts/check.sh; do
 	[ -f "$file" ] || fail "missing $file"
 done
 
@@ -53,6 +53,9 @@ grep -q 'Sightings' "$adr" || fail "the ADR has no sightings section"
 grep -q 'append-only' "$adr" || fail "the ADR does not keep sightings append-only"
 grep -q '^### Verification' "$adr" || fail "the ADR has no verification section"
 grep -q 'scripts/check.sh' AGENTS.md || fail "AGENTS.md does not name scripts/check.sh"
+grep -q -- '--coverage filtered' docs/import.md || fail "docs/import.md does not explain filtered coverage"
+grep -q 'append-only' docs/import.md || fail "docs/import.md does not keep sightings append-only"
+grep -q 'scope' docs/import.md || fail "docs/import.md does not cover rpt scope rows"
 
 # Every relative link in a tracked Markdown file must resolve, and every
 # tracked page other than README.md must be linked from README.md or AGENTS.md.

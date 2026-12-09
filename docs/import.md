@@ -1,0 +1,137 @@
+# Importing scans and scope
+
+`inventory import` is how a scan enters a project inventory. It reads chainkit's
+shared `host`, `component`, `service` and `observation` records, and rpt's
+`scope` rows, from JSON Lines files or stdin. It never parses a scanner's XML:
+the scan tool (`nessie assets` and `nessie results`) already does that.
+
+```sh
+{ nessie assets scan.nessus; nessie results scan.nessus; } \
+	| inventory import --scan scan.nessus
+rpt scope get | inventory import
+```
+
+One invocation adds one scanner's records for one scan. Name it with
+`--scan`; without it the first input file is the name, or `-` for stdin. A
+stream that names two scanners is two scans and is refused, so a mistake
+cannot hide which source said what. `nessie assets` and `nessie results` for
+one scan may arrive in separate invocations: naming the same `--scan` and
+dating them the same joins the same scan record. A second scan of the same
+file on the same day needs a different name. `nessie results` observations
+carry no `observed_at` of their own, so a results-only import needs `--seen`;
+import the assets and results together, as above, to take the date from the
+hosts.
+
+## What the input means
+
+| Record | Becomes |
+| --- | --- |
+| `host` | an asset: hostname, aliases, addresses, MACs and type |
+| `service` | a port and protocol on its asset, with the name or banner |
+| `component` | one OS, hardware or software component and one sighting of it |
+| `observation` | one scanner claim, attached to the product's component when one is found |
+| `scope` | seeds or joins an asset; the row stays on the asset as provenance |
+| `problem` | passed through unchanged; an error stops the import |
+
+Records from two scanners, a rescan and an older scan are all evidence.
+Sightings are append-only: the importer adds observations and never rewrites
+one. A rescan is a new scan and
+a new sighting; importing the same scan twice appends nothing twice. A
+sighting's stable identity is a fingerprint of the scan, the subject and the
+shared record, so a repeat import is idempotent even after other commands
+changed the file.
+
+## The scan's identity and coverage
+
+The scan record records the scanner, the file or name, the start and end taken
+from `observed_at` when the records carry it, the date it saw things, its
+coverage and its depth. Scanner, name, date, coverage and depth identify it; the start
+and end times are evidence, so the assets and results of one scan join even
+when their timestamps differ by a little.
+
+- `--seen YYYY-MM-DD` sets the date when the records carry no `observed_at`.
+  Import never uses today's date: that would fake the order of evidence.
+- `--coverage complete` (the default) or `--coverage filtered` says what the
+  scan covered. A filtered scan never proves absence. Pass it honestly: only a
+  later complete scan of equal or greater depth marks a component `not seen`.
+- `--depth N` is the scan's thoroughness, default 1.
+
+## Matching
+
+Assets are matched by MAC address first, then IP address, then name. A
+conflicting MAC address, or the same address with a different full name, is a
+different machine: an address may have been reused, so the old asset is left
+alone and a second asset is created. `--site` limits matching to one site and
+fills new assets, which helps when two sites use the same private addresses.
+
+Components are matched on their asset by type and product (CPE's product part,
+or the product name) and by place: an installed path, or a port and protocol.
+Two installations of one product at different paths stay two components. An
+asset has one OS component, and normally one hardware component, so a changed
+answer on a rescan is a disagreement about that component rather than a
+second record.
+
+## Sightings and decisions
+
+A component's current identity is projected from its observations and the
+person's `overrides` every time it is read. An import:
+
+- appends observations; it never edits or deletes one;
+- never changes a verification, a rejection or an override;
+- reuses a rejected component for a later sighting instead of creating a new
+  unverified one;
+- leaves a verified component verified, even when the new value disagrees. The
+  changed identity, or the disagreement between sources, puts it back on the
+  `component get --todo` list until a person decides again.
+
+An older scan imported late loses to a newer one by `seen`, then by scan and
+source for a deterministic tie. Two scanners that disagree both keep their
+sightings; `component get` reports the conflict and shows the newest value.
+
+## Scope rows
+
+A scope row that names one host or address seeds an asset, or joins the asset
+that name or address already identifies. It is stored on the asset as a
+`scope` entry with its rpt row ID, host, port and protocol, so the agreement
+and the finding remain joined with provenance. Re-importing the row after rpt
+reissued its ID updates that entry rather than adding a second one.
+
+A range row (`10.0.1.0/24`) names many machines and cannot seed one asset. The
+accepted six-kind model has no separate scope store, and `scope.csv` remains
+rpt's home for the agreement. Import therefore reports the range row as a
+warning and does not store it. Assets are not marked out of scope; that needs a
+scope store and is left for a later decision.
+
+## Problems and atomicity
+
+The whole input is read before the inventory is written. An unreadable line, an
+unsupported kind, a record that fails its shared schema, or an upstream
+`problem` at `error` level prints a problem record and leaves the file
+untouched; the command exits 1. Upstream `problem` records are copied through
+byte for byte. Warnings are passed on and the good records are imported.
+
+After a successful save the command prints the scan and the assets, components
+and services it created or filled. Sightings are not printed; read them with
+`list --kind inventory-observation` or `show`.
+
+## Flags
+
+| Flag | Meaning |
+| --- | --- |
+| `--scan NAME` | The scan's file or name; defaults to the first input file, or `-` |
+| `--scanner NAME` | The scanner when the records leave it out; input may not name a different one |
+| `--seen DATE` | The date the scan saw things, when `observed_at` is absent |
+| `--coverage complete\|filtered` | Whether the scan covered the whole scope, default `complete` |
+| `--depth N` | Scan thoroughness, default 1 |
+| `--site NAME` | The site new assets are at, and the only site they may match |
+
+`--file`, `$INVENTORY_FILE` and `./inventory.jsonl` work as for every other
+command. Files are read in order; `-` names stdin once.
+
+## Fixtures
+
+The tests use only hand-written records under `testdata/import/`, with
+documentation addresses (`192.0.2.0/24`, `10.0.1.0/24`) and `example.test`
+names. They cover a rescan, an older scan imported late, two scanners that
+disagree, a reused address, a filtered scan, a rejection seen again, scope
+provenance and upstream errors. No real scan is read or stored.

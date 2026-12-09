@@ -1,0 +1,2 @@
+{"kind":"problem","path":"scan.nessus","rule":"input","level":"error","message":"the scan ended before the last host","command":"nessie","schema_version":1}
+{"kind":"host","hostname":"web03.example.test","ips":["192.0.2.12"],"type":"server","scanner":"nessus","observed_at":"2026-02-12T10:00:00Z","schema_version":1}

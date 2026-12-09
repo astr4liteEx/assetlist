@@ -1,0 +1,3 @@
+{"kind":"host","hostname":"web01.example.test","ips":["192.0.2.10"],"macs":["00:00:5e:00:53:10"],"type":"server","scanner":"nessus","observed_at":"2026-12-10T10:00:00Z","schema_version":1}
+{"kind":"component","type":"software","hostname":"web01.example.test","ip":"192.0.2.10","product":"Apache Tomcat","version":"8.5.70","cpe":"cpe:/a:apache:tomcat","path":"/opt/tomcat","port":8080,"protocol":"tcp","scanner":"nessus","observed_at":"2026-12-10T10:00:00Z","schema_version":1}
+{"kind":"component","type":"software","hostname":"web01.example.test","ip":"192.0.2.10","product":"Jenkins","version":"2.440","cpe":"cpe:/a:jenkins:jenkins","path":"/var/lib/jenkins","port":9090,"protocol":"tcp","scanner":"nessus","observed_at":"2026-12-10T10:00:00Z","schema_version":1}

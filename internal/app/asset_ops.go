@@ -308,6 +308,7 @@ func mergeAssetFields(into, from *model.Record) {
 	into.Aliases = appendUnique(into.Aliases, from.Aliases...)
 	into.IPs = appendUnique(into.IPs, from.IPs...)
 	into.MACs = appendUnique(into.MACs, from.MACs...)
+	into.Scope = mergeScopeEntries(into.Scope, from.Scope)
 	if into.Site == "" {
 		into.Site = from.Site
 	}
@@ -325,6 +326,27 @@ func mergeAssetFields(into, from *model.Record) {
 			into.Extra[name] = value
 		}
 	}
+}
+
+// mergeScopeEntries unions two assets' scope evidence. A row is the same when
+// its source, host, port and protocol are; a newer report of it may update the
+// row ID. Stored order is kept for determinism.
+func mergeScopeEntries(into, from []model.ScopeEntry) []model.ScopeEntry {
+	out := slices.Clone(into)
+	for _, entry := range from {
+		same := slices.IndexFunc(out, func(e model.ScopeEntry) bool {
+			return e.Source == entry.Source && e.Host == entry.Host &&
+				e.Port == entry.Port && e.Protocol == entry.Protocol
+		})
+		if same >= 0 {
+			if entry.ID != "" {
+				out[same].ID = entry.ID
+			}
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out
 }
 
 // mergedServiceFields fills an existing target service from the merged one and

@@ -52,27 +52,57 @@ type review struct {
 }
 
 type recordView struct {
-	Kind          string         `json:"kind"`
-	SchemaVersion int            `json:"schema_version"`
-	ID            string         `json:"id"`
-	Rev           string         `json:"rev"`
-	Hostname      string         `json:"hostname"`
-	Aliases       []string       `json:"aliases"`
-	IPs           []string       `json:"ips"`
-	Site          string         `json:"site"`
-	Type          string         `json:"type"`
-	AssetID       string         `json:"asset_id"`
-	ServiceID     string         `json:"service_id"`
-	Port          int            `json:"port"`
-	Protocol      string         `json:"protocol"`
-	Product       string         `json:"product"`
-	Version       string         `json:"version"`
-	Notes         string         `json:"notes"`
-	Overrides     map[string]any `json:"overrides"`
-	Identity      *identity      `json:"identity"`
-	Verification  *verification  `json:"verification"`
-	Review        *review        `json:"review"`
-	Source        *struct {
+	Kind          string   `json:"kind"`
+	SchemaVersion int      `json:"schema_version"`
+	ID            string   `json:"id"`
+	Rev           string   `json:"rev"`
+	Hostname      string   `json:"hostname"`
+	Aliases       []string `json:"aliases"`
+	IPs           []string `json:"ips"`
+	MACs          []string `json:"macs"`
+	Site          string   `json:"site"`
+	Scope         []struct {
+		Source   string `json:"source"`
+		ID       string `json:"id"`
+		Host     string `json:"host"`
+		Port     int    `json:"port"`
+		Protocol string `json:"protocol"`
+	} `json:"scope"`
+	Type         string         `json:"type"`
+	AssetID      string         `json:"asset_id"`
+	ServiceID    string         `json:"service_id"`
+	ComponentID  string         `json:"component_id"`
+	Seen         string         `json:"seen"`
+	Fingerprint  string         `json:"fingerprint"`
+	File         string         `json:"file"`
+	Scanner      string         `json:"scanner"`
+	Started      string         `json:"started"`
+	Ended        string         `json:"ended"`
+	Hosts        int            `json:"hosts"`
+	Coverage     string         `json:"coverage"`
+	Depth        int            `json:"depth"`
+	Path         string         `json:"path"`
+	Port         int            `json:"port"`
+	Protocol     string         `json:"protocol"`
+	Name         string         `json:"name"`
+	Product      string         `json:"product"`
+	Version      string         `json:"version"`
+	Notes        string         `json:"notes"`
+	Overrides    map[string]any `json:"overrides"`
+	Identity     *identity      `json:"identity"`
+	Verification *verification  `json:"verification"`
+	Claim        *struct {
+		CheckID      string   `json:"check_id"`
+		Title        string   `json:"title"`
+		Severity     string   `json:"severity"`
+		Product      string   `json:"product"`
+		CPE          string   `json:"cpe"`
+		Version      string   `json:"version"`
+		CVE          []string `json:"cve"`
+		FixedVersion string   `json:"fixed_version"`
+	} `json:"claim"`
+	Review *review `json:"review"`
+	Source *struct {
 		Type   string `json:"type"`
 		ScanID string `json:"scan_id"`
 	} `json:"source"`
