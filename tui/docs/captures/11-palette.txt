@@ -29,6 +29,6 @@ inventory  Report  inventory.jsonl
            │  filter  Filter this view                                                            │
            │  clear_filter  Clear this view's filter                                              │
            │  toggle_select  Select or deselect the row                                           │
-           │  note  Add or edit the selected record's note                                        │
            ╰──────────────────────────────────────────────────────────────────────────────────────╯
+unverified: 1 unverified component was left out; use --include-unverified to include them
 enter run · esc close · type to filter

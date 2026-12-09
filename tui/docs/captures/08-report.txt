@@ -1,34 +1,34 @@
 inventory  Report  inventory.jsonl
 1 To do · 2 Assets · 3 Components · 4 Report · 2 rows
-╭─ Report ─────────────────────────────────╮ ╭─ C-001 ───────────────────────────────────────────────────────╮
-│C-001  not-yet-available  Apache Tomcat 8…│ │Apache Tomcat 8.5.62                                           │
-│C-004  not-yet-available  Debian 12 · sum…│ │The report summary row is not available until step 8.1; this i…│
-│                                          │ │ID: C-001                                                      │
-│                                          │ │Type: software                                                 │
-│                                          │ │Place: web01.example.test · tcp/443 Apache Tomcat              │
-│                                          │ │Notes: checked on the version page                             │
+╭─ Report ─────────────────────────────────╮ ╭─ SUM-48edab0a35c2a35a  Debian 12 ─────────────────────────────╮
+│medium  SUM-48edab0a35c2a35a  Debian 12  …│ │Debian 12                                                      │
+│critical  SUM-b07e1ab9c26c1e93  Apache To…│ │unverified: 1 unverified component was left out; use --include…│
 │                                          │ │                                                               │
-│                                          │ │Decision                                                       │
-│                                          │ │────────────────────                                           │
-│                                          │ │State: verified                                                │
-│                                          │ │At: 2026-12-02T09:00:00Z                                       │
-│                                          │ │Note: version page on 443                                      │
-│                                          │ │Verified version: 8.5.62                                       │
+│                                          │ │Report columns                                                 │
+│                                          │ │──────────────────────────                                     │
+│                                          │ │Software: Debian                                               │
+│                                          │ │Version: 12                                                    │
+│                                          │ │CVEs: 1 · worst medium                                         │
+│                                          │ │Unsupported: no                                                │
+│                                          │ │EoL Date: 2028-06-30                                           │
+│                                          │ │Affected assets: 1                                             │
+│                                          │ │  db01.example.test 192.0.2.11  A-002/C-004                    │
 │                                          │ │                                                               │
-│                                          │ │Identity                                                       │
-│                                          │ │────────────────────                                           │
-│                                          │ │product: Apache Tomcat                                         │
-│                                          │ │version: 8.5.62                                                │
-│                                          │ │cpe: cpe:/a:apache:tomcat                                      │
+│                                          │ │Verdict                                                        │
+│                                          │ │───────────────────                                            │
+│                                          │ │Finding: operating-system                                      │
+│                                          │ │Latest: 12.5                                                   │
+│                                          │ │Outdated: yes                                                  │
+│                                          │ │Action: update                                                 │
+│                                          │ │Assessment: current                                            │
+│                                          │ │Reasons: a point release exists                                │
 │                                          │ │                                                               │
-│                                          │ │What each scan saw (1)                                         │
-│                                          │ │──────────────────────────────────                             │
-│                                          │ │O-001  nessie/SC-001  2026-12-01                               │
-│                                          │ │product=Apache Tomcat version=8.5.62 cpe=cpe:/a:apache:tomcat  │
-│                                          │ │high vulnerable  Tomcat information disclosure                 │
-│                                          │ │cve: CVE-2026-0001                                             │
-│                                          │ │fixed in: 8.5.63                                               │
-│                                          │ │script output says 8.5.62                                      │
+│                                          │ │CVEs                                                           │
+│                                          │ │────────────────                                               │
+│                                          │ │Status: affected                                               │
+│                                          │ │Checked: 2026-12-02T11:00:00Z                                  │
+│                                          │ │CPE: cpe:/o:debian:debian_linux:12                             │
+│                                          │ │                                                               │
 ╰──────────────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────╯
-summary rows arrive in step 8.1 · e note · f filter · ctrl-f clear · ctrl-r refresh · y/Y copy · ? keys · q
-quit
+unverified: 1 unverified component was left out; use --include-unverified to include them
+read-only report rows · f filter · ctrl-f clear · ctrl-r refresh · y/Y copy · ? keys · q quit

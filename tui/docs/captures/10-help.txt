@@ -29,6 +29,6 @@ inventory  Report  inventory.jsonl
            │ctrl-r  Read the inventory again                                                      │
            │f  Filter this view                                                                   │
            │ctrl-f  Clear this view's filter                                                      │
-           │space  Select or deselect the row                                                     │
            ╰──────────────────────────────────────────────────────────────────────────────────────╯
+unverified: 1 unverified component was left out; use --include-unverified to include them
 j/k scroll · esc or ? close

@@ -3,8 +3,11 @@
 
 The test builds from this repository into a temporary directory, copies the
 hand-written fixture ``tui/testdata/store.jsonl`` to a private temporary
-inventory, then drives the four views and a few read-only key states in a
-detached tmux server.  Plain text screenshots are written to
+inventory, then drives the To do, Assets and Components views, the help,
+palette and verify states and the missing-inventory error in a detached tmux
+server. A second private server opens the same records plus two assessments
+(``tui/testdata/store-report.jsonl``) and captures the real Report view from
+``inventory summary``. Plain text screenshots are written to
 ``tui/docs/captures/``; nothing in the workspace or a real inventory is used.
 
 Run it inside the test container, which has Go 1.27 and tmux, from the
@@ -81,6 +84,8 @@ def build(work):
     env = os.environ.copy()
     env["GOCACHE"] = str(work / "gocache")
     env["GOTMPDIR"] = str(work / "gotmp")
+    env["GOMAXPROCS"] = "1"
+    env["GOFLAGS"] = "-p=1"
     (work / "gotmp").mkdir()
     targets = [
         (REPO, "./cmd/inventory", bindir / "inventory"),
@@ -143,6 +148,9 @@ def main():
                         help="where to write the .txt screenshots")
     parser.add_argument("--fixture", type=Path, default=TUI_DIR / "testdata" / "store.jsonl",
                         help="the hand-written inventory fixture")
+    parser.add_argument("--report-fixture", type=Path,
+                        default=TUI_DIR / "testdata" / "store-report.jsonl",
+                        help="the hand-written fixture with assessments for Report")
     parser.add_argument("--bin-dir", type=Path,
                         help="use prebuilt inventory and inventory-tui from this directory")
     parser.add_argument("--width", type=int, default=110)
@@ -155,6 +163,8 @@ def main():
 
     if not args.fixture.is_file():
         fail(f"fixture not found: {args.fixture}")
+    if not args.report_fixture.is_file():
+        fail(f"report fixture not found: {args.report_fixture}")
     args.captures.mkdir(parents=True, exist_ok=True)
     for old in args.captures.glob("[0-9][0-9]-*.txt"):
         old.unlink()
@@ -168,6 +178,13 @@ def main():
         shutil.copyfile(args.fixture, store)
         os.chmod(store, 0o600)
         before = sha256(store)
+
+        reportdata = work / "report-data"
+        reportdata.mkdir(mode=0o700)
+        report_store = reportdata / "inventory.jsonl"
+        shutil.copyfile(args.report_fixture, report_store)
+        os.chmod(report_store, 0o600)
+        report_before = sha256(report_store)
 
         bindir = args.bin_dir.resolve() if args.bin_dir else build(work)
         bins = (bindir / "inventory", bindir / "inventory-tui")
@@ -295,29 +312,6 @@ def main():
         tmux.keys("C-f")
         expect(["4 components"], "Components after clearing the filter")
 
-        tmux.keys("4")
-        screen = expect(["inventory  Report  inventory.jsonl", "2 rows", "╭─ Report",
-                         "not-yet-available"],
-                        "the Report view")
-        shot("08-report", screen)
-        tmux.keys("G")
-        screen = expect(["╭─ C-004", "Debian 12"], "the last Report row")
-        shot("09-report-last-row", screen)
-
-        tmux.keys("?")
-        screen = expect(["╭─ Keys", "List the keys", "Quit"], "the help overlay")
-        shot("10-help", screen)
-        tmux.keys("Escape")
-        wait_for(lambda s: "╭─ Keys" not in s and "inventory  Report" in s,
-                 "Report after leaving help")
-
-        tmux.keys("/")
-        screen = expect(["╭─ Commands", "verify  Verify"], "the command palette")
-        shot("11-palette", screen)
-        tmux.keys("Escape")
-        wait_for(lambda s: "╭─ Commands" not in s and "inventory  Report" in s,
-                 "Report after leaving the palette")
-
         tmux.keys("1")
         expect(["1 To do · 2 Assets", "╭─ To do"], "To do again")
         tmux.keys("v")
@@ -341,6 +335,69 @@ def main():
         wait_tmux_gone(tmux, "after closing the shell")
         no_processes(bins, "after closing the shell")
         print("capture-tmux: no panes or processes left behind", flush=True)
+
+        if sha256(store) != before:
+            fail("a read-only capture changed the inventory")
+        if stat.S_IMODE(store.stat().st_mode) != 0o600:
+            fail("the private inventory is not 0600")
+        if stat.S_IMODE(data.stat().st_mode) != 0o700:
+            fail("the private data directory is not 0700")
+
+        print("capture-tmux: starting the report server", flush=True)
+        tmux.run("new-session", "-d", "-s", "main",
+                 "-x", str(args.width), "-y", str(args.height),
+                 "-c", str(reportdata), "bash", "--norc", "--noprofile")
+        tmux.run("set", "-g", "escape-time", "0")
+        tmux.run("set", "-g", "status", "off")
+        tmux.run("set", "-g", "exit-empty", "on")
+        tmux.keys("inventory tui --theme terminal", "Enter")
+        expect(["inventory  To do  inventory.jsonl", "╭─ To do"], "the report run")
+        tmux.keys("4")
+        screen = expect(["inventory  Report  inventory.jsonl", "2 rows", "╭─ Report",
+                         "SUM-48edab0a35c2a35a", "Software: Debian",
+                         "CVEs: 1 · worst medium", "Unsupported: no",
+                         "EoL Date: 2028-06-30", "db01.example.test"],
+                        "the Report view")
+        shot("08-report", screen)
+        tmux.keys("G")
+        screen = expect(["╭─ SUM-b07e1ab9c26c1e93  Apache Tomcat 8.5.62",
+                         "Software: Apache Tomcat", "CVEs: 2 · worst critical",
+                         "2024-03-31", "web01.example.test"],
+                        "the last Report row")
+        shot("09-report-last-row", screen)
+
+        tmux.keys("?")
+        screen = expect(["╭─ Keys", "List the keys", "Quit"], "the help overlay")
+        shot("10-help", screen)
+        tmux.keys("Escape")
+        wait_for(lambda s: "╭─ Keys" not in s and "inventory  Report" in s,
+                 "Report after leaving help")
+
+        tmux.keys("/")
+        screen = expect(["╭─ Commands", "verify  Verify"], "the command palette")
+        shot("11-palette", screen)
+        tmux.keys("Escape")
+        wait_for(lambda s: "╭─ Commands" not in s and "inventory  Report" in s,
+                 "Report after leaving the palette")
+
+        tmux.keys("q")
+        deadline = time.time() + args.timeout
+        while time.time() < deadline and tmux.command() != "bash":
+            time.sleep(0.05)
+        if tmux.command() != "bash":
+            fail("the report run did not quit")
+        no_processes(bins, "after quitting the report run")
+        tmux.keys("exit", "Enter")
+        wait_tmux_gone(tmux, "after closing the report shell")
+        no_processes(bins, "after closing the report shell")
+        print("capture-tmux: the report run closed cleanly", flush=True)
+
+        if sha256(report_store) != report_before:
+            fail("the report capture changed its inventory")
+        if stat.S_IMODE(report_store.stat().st_mode) != 0o600:
+            fail("the private report inventory is not 0600")
+        if stat.S_IMODE(reportdata.stat().st_mode) != 0o700:
+            fail("the private report data directory is not 0700")
 
         tmux.run("new-session", "-d", "-s", "main",
                  "-x", str(args.width), "-y", str(args.height),
@@ -368,13 +425,7 @@ def main():
         no_processes(bins, "after the error run")
         print("capture-tmux: the error run closed cleanly", flush=True)
 
-        if sha256(store) != before:
-            fail("a read-only capture changed the inventory")
-        if stat.S_IMODE(store.stat().st_mode) != 0o600:
-            fail("the private inventory is not 0600")
-        if stat.S_IMODE(data.stat().st_mode) != 0o700:
-            fail("the private data directory is not 0700")
-        print("capture-tmux: the fixture is unchanged and private", flush=True)
+        print("capture-tmux: the fixtures are unchanged and private", flush=True)
         print(f"capture-tmux: {len(shots)} captures written to "
               f"{args.captures}", flush=True)
     finally:
