@@ -1,0 +1,34 @@
+inventory  Components  inventory.jsonl
+1 To do · 2 Assets · 3 Components · 4 Report · 4 components
+╭─ Components ─────────────────────────────╮ ╭─ C-001  Apache Tomcat 8.5.62 ─────────────────────────────────╮
+│high  C-001  Apache Tomcat 8.5.62  verifi…│ │Apache Tomcat 8.5.62                                           │
+│C-002  nginx 1.24.1  unverified  software…│ │ID: C-001                                                      │
+│C-003  OpenSSH 9.3  rejected  software · …│ │Type: software                                                 │
+│C-004  Debian 12  verified  os · db01.exa…│ │Place: web01.example.test · tcp/443 Apache Tomcat              │
+│                                          │ │Notes: checked on the version page                             │
+│                                          │ │                                                               │
+│                                          │ │Decision                                                       │
+│                                          │ │────────────────────                                           │
+│                                          │ │State: verified                                                │
+│                                          │ │At: 2026-12-02T09:00:00Z                                       │
+│                                          │ │Note: version page on 443                                      │
+│                                          │ │Verified version: 8.5.62                                       │
+│                                          │ │                                                               │
+│                                          │ │Identity                                                       │
+│                                          │ │────────────────────                                           │
+│                                          │ │product: Apache Tomcat                                         │
+│                                          │ │version: 8.5.62                                                │
+│                                          │ │cpe: cpe:/a:apache:tomcat                                      │
+│                                          │ │                                                               │
+│                                          │ │What each scan saw (1)                                         │
+│                                          │ │──────────────────────────────────                             │
+│                                          │ │O-001  nessie/SC-001  2026-12-01                               │
+│                                          │ │product=Apache Tomcat version=8.5.62 cpe=cpe:/a:apache:tomcat  │
+│                                          │ │high vulnerable  Tomcat information disclosure                 │
+│                                          │ │cve: CVE-2026-0001                                             │
+│                                          │ │fixed in: 8.5.63                                               │
+│                                          │ │script output says 8.5.62                                      │
+│                                          │ │                                                               │
+╰──────────────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────╯
+v verify · s version+verify · r reject · n add · e note · space select · f filter · ctrl-f clear · ctrl-r
+refresh · y/Y copy · ? keys · q quit

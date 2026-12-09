@@ -1,0 +1,34 @@
+inventory  Report  inventory.jsonl
+1 To do · 2 Assets · 3 Components · 4 Report · 2 rows
+           ╭─ Keys ───────────────────────────────────────────────────────────────────────────────╮
+           │Actions use rpt-tui's key names; slash opens this palette.                            │
+           │                                                                                      │
+           │/, ctrl-p  Open the command palette                                                   │
+           │q, ctrl-c  Quit                                                                       │
+           │?  List the keys                                                                      │
+           │tab  Focus the next panel                                                             │
+           │shift-tab  Focus the previous panel                                                   │
+           │j, down  Move down                                                                    │
+           │k, up  Move up                                                                        │
+           │g  Go to the top                                                                      │
+           │G  Go to the bottom                                                                   │
+           │enter  Expand the item, or give a run the keys                                        │
+           │esc  Leave the expanded item, or Runs                                                 │
+           │y  Copy the selected item's text                                                      │
+           │Y  Copy the selected item's ID or path                                                │
+           │1  Show the To do view                                                                │
+           │2  Show the Assets view                                                               │
+           │3  Show the Components view                                                           │
+           │4  Show the Report view                                                               │
+           │v  Verify the selected components                                                     │
+           │s  Correct the version and verify                                                     │
+           │r  Reject the selected components                                                     │
+           │n  Add an asset or component by hand                                                  │
+           │m  Merge the selected asset into another                                              │
+           │S  Split components from the selected asset                                           │
+           │ctrl-r  Read the inventory again                                                      │
+           │f  Filter this view                                                                   │
+           │ctrl-f  Clear this view's filter                                                      │
+           │space  Select or deselect the row                                                     │
+           ╰──────────────────────────────────────────────────────────────────────────────────────╯
+j/k scroll · esc or ? close

@@ -1,0 +1,34 @@
+inventory  Report  inventory.jsonl
+1 To do · 2 Assets · 3 Components · 4 Report · 2 rows
+           ╭─ Commands ───────────────────────────────────────────────────────────────────────────╮
+           │type to filter  /                                                                     │
+           │TUI actions                                                                           │
+           │  quit  Quit                                                                         …│
+           │  help  List the keys                                                                 │
+           │  focus_next  Focus the next panel                                                    │
+           │  focus_prev  Focus the previous panel                                                │
+           │  down  Move down                                                                     │
+           │  up  Move up                                                                         │
+           │  top  Go to the top                                                                  │
+           │  bottom  Go to the bottom                                                            │
+           │  open  Expand the item, or give a run the keys                                       │
+           │  back  Leave the expanded item, or Runs                                              │
+           │  copy  Copy the selected item's text                                                 │
+           │  copy_ref  Copy the selected item's ID or path                                       │
+           │  view_todo  Show the To do view                                                      │
+           │  view_assets  Show the Assets view                                                   │
+           │  view_components  Show the Components view                                           │
+           │  view_report  Show the Report view                                                   │
+           │  verify  Verify the selected components                                              │
+           │  set_version  Correct the version and verify                                         │
+           │  reject  Reject the selected components                                              │
+           │  add  Add an asset or component by hand                                              │
+           │  merge  Merge the selected asset into another                                        │
+           │  split  Split components from the selected asset                                     │
+           │  refresh  Read the inventory again                                                   │
+           │  filter  Filter this view                                                            │
+           │  clear_filter  Clear this view's filter                                              │
+           │  toggle_select  Select or deselect the row                                           │
+           │  note  Add or edit the selected record's note                                        │
+           ╰──────────────────────────────────────────────────────────────────────────────────────╯
+enter run · esc close · type to filter
