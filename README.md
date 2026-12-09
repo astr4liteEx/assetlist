@@ -43,6 +43,7 @@ inventory component verify C-001 --version 8.5.63 --note "vendor advisory"
 inventory component reject C-009 --note "removed, stale registry entry"
 inventory component set C-001 version 8.5.63
 inventory component unset C-001 version
+inventory component set C-001 notes "rack 2, checked with the owner"
 inventory list --kind inventory-observation
 inventory show C-001
 ```
@@ -95,7 +96,23 @@ to-do state and any disagreement between sources.
 
 Run `scripts/check.sh` before finishing. It checks the public boundary,
 documentation links, shell syntax, and `gofmt`, `go build`, `go vet` and the Go
-tests.
+tests for the command and for [the TUI module](tui/README.md).
+
+## The terminal interface
+
+`inventory tui` is a separate `inventory-tui` binary found on `PATH` through
+extension dispatch. It has To do, Assets, Components and Report views, reads
+through the public commands and changes the file only by running them. It
+needs a terminal; build it and read [tui/README.md](tui/README.md) for its
+keys:
+
+```sh
+(cd tui && go build -o ../../bin/inventory-tui ./cmd/inventory-tui)
+PATH=../bin:$PATH inventory tui
+```
+
+Report rows show a clear not-available state until `inventory summary` exists
+in step 8.1.
 
 ## Status
 
@@ -108,4 +125,8 @@ tests.
   the bulk hand-addition prompt and its fixtures and tests.
 - Step 6.5: `asset merge` and `asset split`, moving observations and
   decisions atomically without rewriting the history they record.
+- Step 9.2: `inventory/tui`, a separate Go module with To do, Assets,
+  Components and Report views. It reads and changes data only through the
+  commands; verification and rejection name the record revision they read.
+  Report rows say they wait for step 8.1.
 - Branch `rebuild` is the integration branch. The repository has no remote.

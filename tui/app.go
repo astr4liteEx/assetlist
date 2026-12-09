@@ -1,0 +1,1190 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"sort"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	shared "github.com/astr4liteEx/chainkit/tui"
+
+	"github.com/astr4liteEx/chainkit/term"
+)
+
+// View is one of the four screens. The order is the order of the 1-4 keys.
+type View int
+
+const (
+	ViewTodo View = iota
+	ViewAssets
+	ViewComponents
+	ViewReport
+)
+
+var viewNames = [...]string{"To do", "Assets", "Components", "Report"}
+
+// Panel names the list a key is scoped to.
+const (
+	PanelTodo       shared.Panel = "todo"
+	PanelAssets     shared.Panel = "assets"
+	PanelComponents shared.Panel = "components"
+	PanelReport     shared.Panel = "report"
+)
+
+func (v View) panel() shared.Panel {
+	switch v {
+	case ViewAssets:
+		return PanelAssets
+	case ViewComponents:
+		return PanelComponents
+	case ViewReport:
+		return PanelReport
+	}
+	return PanelTodo
+}
+
+// The inventory's own actions on top of the shared keys.
+const (
+	ActionViewTodo       shared.Action = "view_todo"
+	ActionViewAssets     shared.Action = "view_assets"
+	ActionViewComponents shared.Action = "view_components"
+	ActionViewReport     shared.Action = "view_report"
+	ActionVerify         shared.Action = "verify"
+	ActionSetVersion     shared.Action = "set_version"
+	ActionReject         shared.Action = "reject"
+	ActionAdd            shared.Action = "add"
+	ActionMerge          shared.Action = "merge"
+	ActionSplit          shared.Action = "split"
+	ActionRefresh        shared.Action = "refresh"
+	ActionFilter         shared.Action = "filter"
+	ActionClearFilter    shared.Action = "clear_filter"
+	ActionToggleSelect   shared.Action = "toggle_select"
+	ActionNote           shared.Action = "note"
+)
+
+// Catalog is the shared keys plus inventory's own, using rpt-tui's names for
+// the common actions.
+func Catalog() shared.Catalog {
+	c := shared.CommonCatalog()
+	return append(c,
+		shared.Definition{Action: ActionViewTodo, Summary: "Show the To do view", Scope: shared.GlobalScope(), Defaults: []string{"1"}, Works: true},
+		shared.Definition{Action: ActionViewAssets, Summary: "Show the Assets view", Scope: shared.GlobalScope(), Defaults: []string{"2"}, Works: true},
+		shared.Definition{Action: ActionViewComponents, Summary: "Show the Components view", Scope: shared.GlobalScope(), Defaults: []string{"3"}, Works: true},
+		shared.Definition{Action: ActionViewReport, Summary: "Show the Report view", Scope: shared.GlobalScope(), Defaults: []string{"4"}, Works: true},
+		shared.Definition{Action: ActionVerify, Summary: "Verify the selected components", Scope: shared.PanelsScope(PanelTodo, PanelComponents), Defaults: []string{"v"}, Works: true},
+		shared.Definition{Action: ActionSetVersion, Summary: "Correct the version and verify", Scope: shared.PanelsScope(PanelTodo, PanelComponents), Defaults: []string{"s"}, Works: true},
+		shared.Definition{Action: ActionReject, Summary: "Reject the selected components", Scope: shared.PanelsScope(PanelTodo, PanelComponents), Defaults: []string{"r"}, Works: true},
+		shared.Definition{Action: ActionAdd, Summary: "Add an asset or component by hand", Scope: shared.GlobalScope(), Defaults: []string{"n"}, Works: true},
+		shared.Definition{Action: ActionMerge, Summary: "Merge the selected asset into another", Scope: shared.PanelsScope(PanelAssets), Defaults: []string{"m"}, Works: true},
+		shared.Definition{Action: ActionSplit, Summary: "Split components from the selected asset", Scope: shared.PanelsScope(PanelAssets), Defaults: []string{"S"}, Works: true},
+		shared.Definition{Action: ActionRefresh, Summary: "Read the inventory again", Scope: shared.GlobalScope(), Defaults: []string{"ctrl-r"}, Works: true},
+		shared.Definition{Action: ActionFilter, Summary: "Filter this view", Scope: shared.ListScope(), Defaults: []string{"f"}, Works: true},
+		shared.Definition{Action: ActionClearFilter, Summary: "Clear this view's filter", Scope: shared.GlobalScope(), Defaults: []string{"ctrl-f"}, Works: true},
+		shared.Definition{Action: ActionToggleSelect, Summary: "Select or deselect the row", Scope: shared.PanelsScope(PanelTodo, PanelComponents), Defaults: []string{"space"}, Works: true},
+		shared.Definition{Action: ActionNote, Summary: "Add or edit the selected record's note", Scope: shared.PanelsScope(PanelTodo, PanelAssets, PanelComponents, PanelReport), Defaults: []string{"e"}, Works: true},
+	)
+}
+
+type focus int
+
+const (
+	focusList focus = iota
+	focusDetail
+)
+
+// viewState is the per-view cursor, filter and selection. It survives a
+// switch to another view and a refresh.
+type viewState struct {
+	list     *shared.List
+	filter   string
+	selected map[string]bool
+}
+
+func newViewState() *viewState {
+	return &viewState{list: shared.NewList(), selected: map[string]bool{}}
+}
+
+// target is one component and the revision the view read before deciding.
+type target struct {
+	ID  string
+	Rev string
+}
+
+type formKind int
+
+const (
+	formFilter formKind = iota
+	formVerify
+	formSetVersion
+	formReject
+	formAddChoice
+	formAddAsset
+	formAddComponent
+	formMerge
+	formSplit
+	formNote
+)
+
+type formState struct {
+	kind    formKind
+	title   string
+	form    *shared.Form
+	targets []target
+	source  string
+}
+
+// confirmState is one explicit yes/no before a destructive or bulk change.
+type confirmState struct {
+	title string
+	text  string
+	after func() tea.Cmd
+}
+
+type loadedMsg struct {
+	data     Data
+	warnings []string
+	err      error
+}
+
+type commandDoneMsg struct {
+	label  string
+	result Result
+}
+
+type batchDoneMsg struct {
+	label   string
+	results []Result
+}
+
+// App is the whole inventory TUI: the four views, their data, and the
+// overlays that run commands. It never opens or writes the inventory itself.
+type App struct {
+	ctx      context.Context
+	client   Runner
+	theme    shared.Theme
+	bindings *shared.Bindings
+	catalog  shared.Catalog
+	file     string
+	clip     io.Writer
+
+	width, height int
+	data          Data
+	loading       bool
+	loaded        bool
+	loadErr       string
+
+	view   View
+	states [4]*viewState
+	focus  focus
+
+	expanded     bool
+	detailScroll int
+
+	notice    string
+	noticeErr bool
+
+	form       *formState
+	confirm    *confirmState
+	palette    *shared.Palette
+	help       bool
+	helpScroll int
+	errText    string
+	errScroll  int
+}
+
+// New starts the interface on a theme. Set File and Clip from main, or in a
+// test before Init.
+func New(r Runner, theme shared.Theme) *App {
+	catalog := Catalog()
+	a := &App{
+		ctx:      context.Background(),
+		client:   r,
+		theme:    theme,
+		catalog:  catalog,
+		bindings: shared.NewBindings(catalog, nil, nil),
+		file:     "inventory.jsonl",
+		clip:     os.Stdout,
+		width:    80,
+		height:   24,
+	}
+	for i := range a.states {
+		a.states[i] = newViewState()
+	}
+	return a
+}
+
+// SetFile names the inventory in the header and in error messages. The
+// commands themselves get it through Client.File.
+func (a *App) SetFile(path string) { a.file = path }
+
+// SetClip changes where OSC 52 copy sequences are written.
+func (a *App) SetClip(w io.Writer) { a.clip = w }
+
+// Note is a start-up message, such as a theme problem.
+func (a *App) Note(text string) {
+	a.notice, a.noticeErr = term.CleanLine(text), true
+}
+
+// SetSize fixes the screen size for a headless test.
+func (a *App) SetSize(width, height int) {
+	a.width, a.height = max(width, 1), max(height, 1)
+}
+
+// Init reads the inventory.
+func (a *App) Init() tea.Cmd { return a.refreshCmd() }
+
+// Theme is the resolved look, for main and tests.
+func (a *App) Theme() shared.Theme { return a.theme }
+
+// View implements tea.Model.
+func (a *App) View() tea.View {
+	body := a.body()
+	text := a.headerText() + "\n" + body + "\n" + a.footerText()
+	v := tea.NewView(text)
+	v.AltScreen = true
+	return v
+}
+
+// Update implements tea.Model.
+func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		a.SetSize(msg.Width, msg.Height)
+		return a, nil
+	case loadedMsg:
+		return a, a.applyLoaded(msg)
+	case commandDoneMsg:
+		return a, a.applyCommand(msg)
+	case batchDoneMsg:
+		return a, a.applyBatch(msg)
+	case tea.KeyPressMsg:
+		return a.handleKey(msg)
+	}
+	return a, nil
+}
+
+func (a *App) refreshCmd() tea.Cmd {
+	a.loading = true
+	client := a.client
+	ctx := a.ctx
+	return func() tea.Msg {
+		data, warnings, err := load(client, ctx)
+		return loadedMsg{data: data, warnings: warnings, err: err}
+	}
+}
+
+// load is a package function so a test can call the same path as the Cmd.
+func load(client Runner, ctx context.Context) (Data, []string, error) {
+	if c, ok := client.(Client); ok {
+		return c.Load(ctx)
+	}
+	return loadWith(client, ctx)
+}
+
+// loadWith runs the four public read commands through any Runner.
+func loadWith(client Runner, ctx context.Context) (Data, []string, error) {
+	var data Data
+	var warnings []string
+	steps := []struct {
+		args []string
+		into any
+	}{
+		{[]string{"component", "get"}, &data.Components},
+		{[]string{"asset", "get"}, &data.Assets},
+		{[]string{"list", "--kind", "inventory-service"}, &data.Services},
+		{[]string{"list", "--kind", "inventory-observation"}, &data.Observations},
+	}
+	for _, step := range steps {
+		result := client.Run(ctx, step.args)
+		if !result.OK() {
+			return data, warnings, fmt.Errorf("%s: %s", strings.Join(step.args, " "), result.Message())
+		}
+		more, err := decodeLines(result.Stdout, step.into)
+		warnings = append(warnings, more...)
+		if err != nil {
+			return data, warnings, fmt.Errorf("%s: %v", strings.Join(step.args, " "), err)
+		}
+	}
+	data.Index()
+	return data, warnings, nil
+}
+
+func (a *App) applyLoaded(msg loadedMsg) tea.Cmd {
+	a.loading = false
+	a.loaded = true
+	if msg.err != nil {
+		a.loadErr = msg.err.Error()
+		a.setError("reading the inventory", msg.err.Error())
+		return nil
+	}
+	a.loadErr = ""
+	a.data = msg.data
+	a.rebuild()
+	if len(msg.warnings) > 0 {
+		a.notice, a.noticeErr = strings.Join(msg.warnings, " · "), true
+	}
+	return nil
+}
+
+func (a *App) applyCommand(msg commandDoneMsg) tea.Cmd {
+	a.loading = false
+	if !msg.result.OK() {
+		a.setError(msg.label, msg.result.Message())
+		return a.refreshCmd()
+	}
+	a.notice, a.noticeErr = msg.label+" done", false
+	a.clearSelection()
+	return a.refreshCmd()
+}
+
+func (a *App) applyBatch(msg batchDoneMsg) tea.Cmd {
+	a.loading = false
+	good := 0
+	var failed *Result
+	for i := range msg.results {
+		if msg.results[i].OK() {
+			good++
+			continue
+		}
+		failed = &msg.results[i]
+		break
+	}
+	if failed != nil {
+		text := fmt.Sprintf("%s: %d of %d done; %s", msg.label, good, len(msg.results), failed.Message())
+		a.setError(msg.label, text)
+		return a.refreshCmd()
+	}
+	a.notice = fmt.Sprintf("%s: %d done", msg.label, good)
+	a.noticeErr = false
+	a.clearSelection()
+	return a.refreshCmd()
+}
+
+func (a *App) setError(label, text string) {
+	a.errText = label + "\n\n" + term.CleanBlock(text)
+	a.errScroll = 0
+}
+
+func (a *App) setNotice(text string, bad bool) {
+	a.notice, a.noticeErr = term.CleanLine(text), bad
+}
+
+// handleKey sends keys to an open overlay first, then to the bindings.
+func (a *App) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	key := shared.KeyFrom(msg)
+	if key.Ctrl && key.Code == 'c' {
+		return a, tea.Quit
+	}
+	a.notice = ""
+	switch {
+	case a.form != nil:
+		outcome := a.form.form.Update(msg)
+		switch outcome {
+		case shared.OutcomeBack:
+			a.form = nil
+		case shared.OutcomeRun:
+			return a, a.submitForm()
+		}
+		return a, nil
+	case a.confirm != nil:
+		switch {
+		case key.Code == 'y', key.Code == 'Y', key.Code == tea.KeyEnter:
+			after := a.confirm.after
+			a.confirm = nil
+			if after != nil {
+				return a, after()
+			}
+		case key.Code == 'n', key.Code == 'N', key.Code == tea.KeyEsc:
+			a.confirm = nil
+			a.setNotice("cancelled", false)
+		}
+		return a, nil
+	case a.palette != nil:
+		return a.handlePalette(msg)
+	case a.help:
+		switch key.Code {
+		case tea.KeyEsc, '?', 'q':
+			a.help = false
+		case tea.KeyDown, 'j':
+			a.helpScroll++
+		case tea.KeyUp, 'k':
+			a.helpScroll = max(a.helpScroll-1, 0)
+		}
+		return a, nil
+	case a.errText != "":
+		switch key.Code {
+		case tea.KeyEsc, tea.KeyEnter, 'q':
+			a.errText = ""
+		case tea.KeyDown, 'j':
+			a.errScroll++
+		case tea.KeyUp, 'k':
+			a.errScroll = max(a.errScroll-1, 0)
+		}
+		return a, nil
+	}
+	action, ok := a.bindings.Action(key, a.view.panel())
+	if !ok {
+		return a, nil
+	}
+	return a.handleAction(action)
+}
+
+func (a *App) handlePalette(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	key := shared.KeyFrom(msg)
+	p := a.palette
+	switch {
+	case key.Code == tea.KeyEsc:
+		a.palette = nil
+	case key.Code == tea.KeyEnter:
+		entry, ok := p.Selected()
+		if !ok {
+			return a, nil
+		}
+		if _, immediate := p.Choose(); immediate {
+			a.palette = nil
+			return a.handleAction(shared.Action(entry.Name))
+		}
+	case key.Code == tea.KeyUp:
+		p.Move(-1)
+	case key.Code == tea.KeyDown:
+		p.Move(1)
+	case key.Code == tea.KeyBackspace:
+		p.Backspace()
+	case key.Ctrl && key.Code == 'u':
+		p.Query, p.Sel, p.Open = "", 0, nil
+	case !key.Ctrl && !key.Alt && key.Text != "":
+		p.Type(key.Text)
+	}
+	return a, nil
+}
+
+func (a *App) handleAction(action shared.Action) (tea.Model, tea.Cmd) {
+	switch action {
+	case shared.ActionPalette:
+		a.openPalette()
+	case shared.ActionQuit:
+		return a, tea.Quit
+	case shared.ActionHelp:
+		a.help, a.helpScroll = true, 0
+	case shared.ActionFocusNext, shared.ActionFocusPrev:
+		if a.expanded {
+			a.expanded = false
+			a.focus = focusList
+			a.detailScroll = 0
+		} else if a.focus == focusList {
+			a.focus = focusDetail
+		} else {
+			a.focus = focusList
+		}
+	case shared.ActionDown:
+		a.move(1)
+	case shared.ActionUp:
+		a.move(-1)
+	case shared.ActionTop:
+		a.jump(false)
+	case shared.ActionBottom:
+		a.jump(true)
+	case shared.ActionOpen:
+		a.inspect()
+	case shared.ActionBack:
+		a.back()
+	case shared.ActionCopy:
+		a.copySelected(false)
+	case shared.ActionCopyRef:
+		a.copySelected(true)
+	case ActionViewTodo:
+		a.switchView(ViewTodo)
+	case ActionViewAssets:
+		a.switchView(ViewAssets)
+	case ActionViewComponents:
+		a.switchView(ViewComponents)
+	case ActionViewReport:
+		a.switchView(ViewReport)
+	case ActionVerify:
+		a.verifyForm(false)
+	case ActionSetVersion:
+		a.verifyForm(true)
+	case ActionReject:
+		a.rejectForm()
+	case ActionAdd:
+		a.openAddChoice()
+	case ActionMerge:
+		a.mergeForm()
+	case ActionSplit:
+		a.splitForm()
+	case ActionRefresh:
+		a.notice = "refreshing…"
+		return a, a.refreshCmd()
+	case ActionFilter:
+		a.openFilter()
+	case ActionClearFilter:
+		a.state().filter = ""
+		a.rebuild()
+		a.notice = "filter cleared"
+	case ActionToggleSelect:
+		a.toggleSelect()
+	case ActionNote:
+		a.noteForm()
+	}
+	return a, nil
+}
+
+func (a *App) state() *viewState { return a.states[a.view] }
+
+func (a *App) switchView(v View) {
+	a.view = v
+	a.focus = focusList
+	a.expanded = false
+	a.detailScroll = 0
+	a.form = nil
+	a.confirm = nil
+	a.palette = nil
+	a.help = false
+}
+
+func (a *App) move(delta int) {
+	if a.focus == focusDetail {
+		lines := len(a.detailLines())
+		_, view := a.detailSize()
+		maxScroll := max(lines-view, 0)
+		a.detailScroll = min(max(a.detailScroll+delta, 0), maxScroll)
+		return
+	}
+	if a.state().list.HandleAction(map[int]shared.Action{-1: shared.ActionUp, 1: shared.ActionDown}[delta]) {
+		a.detailScroll = 0
+	}
+}
+
+func (a *App) jump(bottom bool) {
+	if a.focus == focusDetail {
+		lines := len(a.detailLines())
+		_, view := a.detailSize()
+		if bottom {
+			a.detailScroll = max(lines-view, 0)
+		} else {
+			a.detailScroll = 0
+		}
+		return
+	}
+	if bottom {
+		a.state().list.Bottom()
+	} else {
+		a.state().list.Top()
+	}
+	a.detailScroll = 0
+}
+
+func (a *App) inspect() {
+	if a.expanded {
+		a.expanded = false
+		a.focus = focusList
+	} else if _, _, ok := a.state().list.Selected(); ok {
+		a.expanded = true
+		a.focus = focusDetail
+		a.detailScroll = 0
+	} else {
+		a.setNotice("nothing is selected", true)
+	}
+}
+
+func (a *App) back() {
+	switch {
+	case a.expanded:
+		a.expanded = false
+		a.focus = focusList
+		a.detailScroll = 0
+	case a.focus == focusDetail:
+		a.focus = focusList
+	case a.state().filter != "":
+		a.state().filter = ""
+		a.rebuild()
+		a.setNotice("filter cleared", false)
+	case len(a.state().selected) > 0:
+		a.clearSelection()
+		a.setNotice("selection cleared", false)
+	}
+}
+
+func (a *App) toggleSelect() {
+	if a.view == ViewReport {
+		a.setNotice("report rows cannot be selected; their summary is not available yet", true)
+		return
+	}
+	_, item, ok := a.state().list.Selected()
+	if !ok {
+		a.setNotice("nothing is selected", true)
+		return
+	}
+	id := item.ID
+	st := a.state()
+	if st.selected[id] {
+		delete(st.selected, id)
+	} else {
+		st.selected[id] = true
+	}
+	a.state().list.Move(1)
+	a.rebuild()
+	a.setNotice(fmt.Sprintf("%d selected", len(st.selected)), false)
+}
+
+func (a *App) clearSelection() {
+	a.state().selected = map[string]bool{}
+	a.rebuild()
+}
+
+// selectedIDs returns the marked rows, or the cursor's one row.
+func (a *App) selectedIDs() ([]string, *viewState) {
+	st := a.state()
+	var order []string
+	for _, item := range st.list.Items() {
+		order = append(order, item.ID)
+	}
+	ids := SortedIDs(st.selected, order)
+	if len(ids) == 0 {
+		if _, item, ok := st.list.Selected(); ok {
+			ids = []string{item.ID}
+		}
+	}
+	return ids, st
+}
+
+func (a *App) componentTargets() []target {
+	ids, _ := a.selectedIDs()
+	var out []target
+	for _, id := range ids {
+		if c := a.data.Component(id); c != nil {
+			out = append(out, target{ID: c.ID, Rev: c.Rev})
+		}
+	}
+	return out
+}
+
+func (a *App) assetAtCursor() *Asset {
+	_, item, ok := a.state().list.Selected()
+	if !ok || a.view != ViewAssets {
+		return nil
+	}
+	asset, _ := item.Data.(*Asset)
+	return asset
+}
+
+func (a *App) componentAtCursor() *Component {
+	_, item, ok := a.state().list.Selected()
+	if !ok {
+		return nil
+	}
+	component, _ := item.Data.(*Component)
+	return component
+}
+
+func (a *App) openFilter() {
+	f := shared.NewForm([]shared.Field{{Name: "FILTER", Label: "Filter", Kind: shared.FieldText}})
+	f.SetValue(0, a.state().filter)
+	a.form = &formState{kind: formFilter, title: "Filter " + viewNames[a.view], form: f}
+}
+
+func (a *App) openPalette() {
+	var entries []shared.Entry
+	for _, d := range a.catalog {
+		if d.Action == shared.ActionPalette {
+			continue
+		}
+		entries = append(entries, shared.Entry{
+			Kind: shared.TUIActionKind, Name: string(d.Action), Summary: d.Summary,
+		})
+	}
+	a.palette = &shared.Palette{
+		Entries: entries,
+		Kinds:   []shared.Kind{shared.TUIActionKind},
+		Prefix:  "inventory",
+	}
+}
+
+func (a *App) noteForm() {
+	id, item, ok := a.currentItem()
+	if !ok {
+		a.setNotice("select a record first", true)
+		return
+	}
+	value := ""
+	var rev string
+	switch record := item.Data.(type) {
+	case *Component:
+		value, rev = record.Notes, record.Rev
+	case *Asset:
+		value, rev = record.Notes, record.Rev
+	default:
+		a.setNotice("this row cannot take a note", true)
+		return
+	}
+	f := shared.NewForm([]shared.Field{{Name: "NOTES", Label: "Note", Kind: shared.FieldText, Default: value}})
+	a.form = &formState{kind: formNote, title: "Note for " + id, form: f, targets: []target{{ID: id, Rev: rev}}}
+}
+
+func (a *App) openAddChoice() {
+	f := shared.NewForm([]shared.Field{{
+		Name: "KIND", Label: "Add", Kind: shared.FieldChoice,
+		Options: []string{"asset", "component"}, Default: "asset", Required: true,
+	}})
+	a.form = &formState{kind: formAddChoice, title: "Add by hand", form: f}
+}
+
+func (a *App) openAddAsset() {
+	f := shared.NewForm([]shared.Field{
+		{Name: "HOSTNAME", Label: "Hostname", Kind: shared.FieldText},
+		{Name: "IP", Label: "IP addresses (comma-separated)", Kind: shared.FieldText},
+		{Name: "MAC", Label: "MAC addresses (comma-separated)", Kind: shared.FieldText},
+		{Name: "SITE", Label: "Site", Kind: shared.FieldText},
+		{Name: "TYPE", Label: "Type", Kind: shared.FieldChoice, Options: []string{"server", "workstation", "network-device", "printer", "mobile", "embedded", "other"}, Default: "server"},
+		{Name: "NOTES", Label: "Notes", Kind: shared.FieldText},
+	})
+	a.form = &formState{kind: formAddAsset, title: "Add an asset", form: f}
+}
+
+func (a *App) openAddComponent() {
+	f := shared.NewForm([]shared.Field{
+		{Name: "TYPE", Label: "Type", Kind: shared.FieldChoice, Options: []string{"software", "os", "hardware"}, Default: "software", Required: true},
+		{Name: "ASSET", Label: "Asset ID", Kind: shared.FieldText, Required: true},
+		{Name: "PRODUCT", Label: "Product", Kind: shared.FieldText},
+		{Name: "VERSION", Label: "Version", Kind: shared.FieldText},
+		{Name: "MANUFACTURER", Label: "Manufacturer", Kind: shared.FieldText},
+		{Name: "MODEL", Label: "Model", Kind: shared.FieldText},
+		{Name: "CPE", Label: "CPE", Kind: shared.FieldText},
+		{Name: "PATH", Label: "Path", Kind: shared.FieldText},
+		{Name: "NOTES", Label: "Notes", Kind: shared.FieldText},
+		{Name: "UNVERIFIED", Label: "Leave unverified", Kind: shared.FieldFlag},
+	})
+	a.form = &formState{kind: formAddComponent, title: "Add a component", form: f}
+}
+
+func (a *App) verifyForm(version bool) {
+	targets := a.componentTargets()
+	if len(targets) == 0 {
+		a.setNotice("select a component first", true)
+		return
+	}
+	if version && len(targets) > 1 {
+		a.setNotice("correct the version one component at a time", true)
+		return
+	}
+	opens := func() tea.Cmd {
+		var fields []shared.Field
+		if version {
+			fields = append(fields, shared.Field{Name: "VERSION", Label: "Corrected version", Kind: shared.FieldText, Required: true})
+		}
+		fields = append(fields, shared.Field{Name: "NOTE", Label: "Note: how it was checked", Kind: shared.FieldText, Required: true})
+		f := shared.NewForm(fields)
+		title := "Verify"
+		if version {
+			title = "Correct version and verify"
+		}
+		if len(targets) > 1 {
+			title += fmt.Sprintf(" %d components", len(targets))
+		}
+		a.form = &formState{kind: formVerify, title: title, form: f, targets: targets}
+		a.form.kind = formVerify
+		if version {
+			a.form.kind = formSetVersion
+		}
+		return nil
+	}
+	if len(targets) > 1 {
+		a.confirm = &confirmState{
+			title: "Verify several components?",
+			text:  fmt.Sprintf("Verify %d components as they are now? A note is asked for next.", len(targets)),
+			after: opens,
+		}
+		return
+	}
+	opens()
+}
+
+func (a *App) rejectForm() {
+	targets := a.componentTargets()
+	if len(targets) == 0 {
+		a.setNotice("select a component first", true)
+		return
+	}
+	opens := func() tea.Cmd {
+		f := shared.NewForm([]shared.Field{{Name: "NOTE", Label: "Note: why it is not wanted", Kind: shared.FieldText, Required: true}})
+		a.form = &formState{kind: formReject, title: "Reject", form: f, targets: targets}
+		return nil
+	}
+	if len(targets) > 1 {
+		a.confirm = &confirmState{
+			title: "Reject several components?",
+			text:  fmt.Sprintf("Reject %d components? They stay in the file, so a later scan cannot present them as new.", len(targets)),
+			after: opens,
+		}
+		return
+	}
+	opens()
+}
+
+func (a *App) mergeForm() {
+	asset := a.assetAtCursor()
+	if asset == nil {
+		a.setNotice("select an asset to merge into another", true)
+		return
+	}
+	if len(a.data.Assets) < 2 {
+		a.setNotice("merge needs two assets", true)
+		return
+	}
+	f := shared.NewForm([]shared.Field{{Name: "TARGET", Label: "Asset to keep", Kind: shared.FieldText, Required: true}})
+	a.form = &formState{kind: formMerge, title: "Merge " + asset.ID, form: f, source: asset.ID}
+}
+
+func (a *App) splitForm() {
+	asset := a.assetAtCursor()
+	if asset == nil {
+		a.setNotice("select an asset to split", true)
+		return
+	}
+	components := a.data.ComponentsOn(asset.ID)
+	if len(components) == 0 {
+		a.setNotice(asset.ID+" has no components to split", true)
+		return
+	}
+	var ids []string
+	for _, c := range components {
+		ids = append(ids, c.ID)
+	}
+	f := shared.NewForm([]shared.Field{
+		{Name: "HOSTNAME", Label: "New hostname", Kind: shared.FieldText, Required: true},
+		{Name: "IP", Label: "New IP address", Kind: shared.FieldText},
+		{Name: "TYPE", Label: "Type", Kind: shared.FieldChoice, Options: []string{"server", "workstation", "network-device", "printer", "mobile", "embedded", "other"}, Default: "server"},
+		{Name: "COMPONENTS", Label: "Components (comma-separated)", Kind: shared.FieldText, Default: strings.Join(ids, ","), Required: true},
+	})
+	a.form = &formState{kind: formSplit, title: "Split " + asset.ID, form: f, source: asset.ID}
+}
+
+// submitForm validates locally, then either runs a command or asks for
+// confirmation. Every path that changes data starts from an explicit form
+// submission.
+func (a *App) submitForm() tea.Cmd {
+	f := a.form
+	if f == nil {
+		return nil
+	}
+	values := f.values()
+	switch f.kind {
+	case formFilter:
+		a.state().filter = values["FILTER"]
+		a.form = nil
+		a.rebuild()
+		if a.state().filter == "" {
+			a.notice = "filter cleared"
+		} else {
+			a.notice = "filter: " + a.state().filter
+		}
+		return nil
+	case formNote:
+		t := f.targets[0]
+		note := values["NOTES"]
+		args := []string{"component", "set", t.ID, "notes", note}
+		if a.data.Component(t.ID) == nil {
+			args = []string{"asset", "set", t.ID, "notes", note}
+		}
+		if t.Rev != "" {
+			args = append(args, "--if-rev", t.Rev)
+		}
+		a.form = nil
+		return a.run("saved the note for "+t.ID, args)
+	case formAddChoice:
+		a.form = nil
+		if values["KIND"] == "component" {
+			a.openAddComponent()
+		} else {
+			a.openAddAsset()
+		}
+		return nil
+	case formVerify, formReject, formSetVersion:
+		note := strings.TrimSpace(values["NOTE"])
+		if note == "" {
+			a.formErr("NOTE", "a note saying how it was checked is required")
+			return nil
+		}
+		var cmds [][]string
+		label := "verified"
+		for _, t := range f.targets {
+			args := []string{"component", "verify", t.ID}
+			if f.kind == formReject {
+				args = []string{"component", "reject", t.ID}
+				label = "rejected"
+			}
+			if t.Rev != "" {
+				args = append(args, "--if-rev", t.Rev)
+			}
+			if f.kind == formSetVersion && values["VERSION"] != "" {
+				args = append(args, "--version", values["VERSION"])
+			}
+			args = append(args, "--note", note)
+			cmds = append(cmds, args)
+		}
+		a.form = nil
+		if len(cmds) == 1 {
+			return a.run(label+" "+f.targets[0].ID, cmds[0])
+		}
+		return a.runBatch(label+" "+fmt.Sprint(len(cmds))+" components", cmds)
+	case formAddAsset:
+		args := []string{"asset", "add"}
+		if values["HOSTNAME"] == "" && values["IP"] == "" && values["MAC"] == "" {
+			a.formErr("HOSTNAME", "an asset needs a hostname, an IP address or a MAC address")
+			return nil
+		}
+		for _, name := range []string{"hostname", "site", "type", "notes"} {
+			v := values[strings.ToUpper(name)]
+			if v != "" {
+				args = append(args, "--"+name, v)
+			}
+		}
+		for _, name := range []string{"ip", "mac"} {
+			for _, v := range splitList(values[strings.ToUpper(name)]) {
+				args = append(args, "--"+name, v)
+			}
+		}
+		a.form = nil
+		return a.run("added asset", args)
+	case formAddComponent:
+		args := []string{"component", "add", "--type", values["TYPE"], "--asset", values["ASSET"]}
+		for _, name := range []string{"product", "version", "manufacturer", "model", "cpe", "path", "notes"} {
+			v := values[strings.ToUpper(name)]
+			if v != "" {
+				args = append(args, "--"+name, v)
+			}
+		}
+		if values["UNVERIFIED"] == "yes" {
+			args = append(args, "--unverified")
+		}
+		a.form = nil
+		return a.run("added component", args)
+	case formMerge:
+		target := strings.TrimSpace(values["TARGET"])
+		if target == "" || target == f.source {
+			a.formErr("TARGET", "merge needs another asset ID")
+			return nil
+		}
+		source := f.source
+		a.form = nil
+		a.confirm = &confirmState{
+			title: "Merge " + source + " into " + target + "?",
+			text:  "The target is kept. The source hostname becomes an alias; its services, components and sightings move to the target, and the source asset disappears.",
+			after: func() tea.Cmd {
+				return a.run("merged "+source+" into "+target, []string{"asset", "merge", source, "--into", target})
+			},
+		}
+		return nil
+	case formSplit:
+		components := splitList(values["COMPONENTS"])
+		if len(components) == 0 {
+			a.formErr("COMPONENTS", "name at least one component to move")
+			return nil
+		}
+		source := f.source
+		args := append([]string{"asset", "split", source}, components...)
+		for _, name := range []string{"hostname", "ip", "type"} {
+			v := values[strings.ToUpper(name)]
+			if v != "" {
+				args = append(args, "--"+name, v)
+			}
+		}
+		asset := values["HOSTNAME"]
+		a.form = nil
+		a.confirm = &confirmState{
+			title: "Split from " + source + "?",
+			text:  fmt.Sprintf("Create %s on %s and move %d components there?", asset, strings.Join(components, ", "), len(components)),
+			after: func() tea.Cmd {
+				return a.run("split from "+source, args)
+			},
+		}
+		return nil
+	}
+	return nil
+}
+
+func (a *App) formErr(_ string, message string) {
+	a.form.form.Err = message
+	a.setNotice(message, true)
+}
+
+func (f *formState) values() map[string]string {
+	out := map[string]string{}
+	for i, field := range f.form.Fields {
+		out[field.Name] = f.form.Value(i)
+	}
+	return out
+}
+
+func (a *App) run(label string, args []string) tea.Cmd {
+	a.loading = true
+	a.notice = label + "…"
+	client := a.client
+	ctx := a.ctx
+	return func() tea.Msg {
+		return commandDoneMsg{label: label, result: client.Run(ctx, args)}
+	}
+}
+
+func (a *App) runBatch(label string, commands [][]string) tea.Cmd {
+	a.loading = true
+	a.notice = label + "…"
+	client := a.client
+	ctx := a.ctx
+	return func() tea.Msg {
+		results := make([]Result, 0, len(commands))
+		for _, args := range commands {
+			result := client.Run(ctx, args)
+			results = append(results, result)
+			if !result.OK() {
+				break
+			}
+		}
+		return batchDoneMsg{label: label, results: results}
+	}
+}
+
+// rebuild rebuilds every view's rows from the data. Only the current view's
+// filter and selection survive; a record that disappeared leaves them.
+func (a *App) rebuild() {
+	for v := View(0); v <= ViewReport; v++ {
+		st := a.states[v]
+		items := a.items(v)
+		present := map[string]bool{}
+		for _, item := range items {
+			present[item.ID] = true
+		}
+		for id := range st.selected {
+			if !present[id] {
+				delete(st.selected, id)
+			}
+		}
+		st.list.SetItems(items)
+	}
+}
+
+func (a *App) items(v View) []shared.Item {
+	st := a.states[v]
+	var items []shared.Item
+	switch v {
+	case ViewTodo:
+		var cs []*Component
+		for _, c := range a.data.Components {
+			if c.Review.Todo {
+				cs = append(cs, c)
+			}
+		}
+		sortComponents(a.data, cs, true)
+		for _, c := range cs {
+			item := a.componentItem(v, c)
+			if Filter(st.filter, item.ID, item.Title, item.Meta, item.State) {
+				items = append(items, item)
+			}
+		}
+	case ViewComponents:
+		cs := append([]*Component(nil), a.data.Components...)
+		sortComponents(a.data, cs, false)
+		for _, c := range cs {
+			item := a.componentItem(v, c)
+			if Filter(st.filter, item.ID, item.Title, item.Meta, item.State) {
+				items = append(items, item)
+			}
+		}
+	case ViewAssets:
+		as := append([]*Asset(nil), a.data.Assets...)
+		sort.SliceStable(as, func(i, j int) bool { return as[i].ID < as[j].ID })
+		for _, asset := range as {
+			item := a.assetItem(asset)
+			if Filter(st.filter, item.ID, item.Title, item.Meta) {
+				items = append(items, item)
+			}
+		}
+	case ViewReport:
+		var cs []*Component
+		for _, c := range a.data.Components {
+			if c.State() == "verified" {
+				cs = append(cs, c)
+			}
+		}
+		sort.SliceStable(cs, func(i, j int) bool { return cs[i].ID < cs[j].ID })
+		for _, c := range cs {
+			item := a.componentItem(v, c)
+			item.Title = ""
+			item.State = "not-yet-available"
+			item.Severity, item.SeverityRank = "", -1
+			item.Meta = c.Title() + " · summary rows arrive in inventory summary (step 8.1)"
+			if Filter(st.filter, item.ID, item.Title, item.Meta, item.State) {
+				items = append(items, item)
+			}
+		}
+	}
+	return items
+}
+
+func sortComponents(data Data, cs []*Component, bySeverity bool) {
+	sort.SliceStable(cs, func(i, j int) bool {
+		if bySeverity {
+			_, ri := data.WorstSeverity(cs[i].ID)
+			_, rj := data.WorstSeverity(cs[j].ID)
+			if ri >= 0 && rj < 0 {
+				return true
+			}
+			if ri < 0 && rj >= 0 {
+				return false
+			}
+			if ri >= 0 && rj >= 0 && ri != rj {
+				return ri < rj
+			}
+		}
+		return cs[i].ID < cs[j].ID
+	})
+}
+
+func (a *App) componentItem(v View, c *Component) shared.Item {
+	sev, rank := a.data.WorstSeverity(c.ID)
+	meta := strings.TrimSpace(c.Type + " · " + a.data.ComponentPlace(c))
+	if len(c.Review.Reasons) > 0 {
+		meta = strings.TrimSpace(meta + " · " + strings.Join(c.Review.Reasons, ", "))
+	}
+	title := c.Title()
+	if a.states[v].selected[c.ID] {
+		title = "[x] " + title
+	}
+	return shared.Item{
+		ID: c.ID, Title: title, Meta: meta, Severity: sev, SeverityRank: rank,
+		State: c.State(), Data: c,
+	}
+}
+
+func (a *App) assetItem(asset *Asset) shared.Item {
+	var meta []string
+	if asset.Type != "" {
+		meta = append(meta, asset.Type)
+	}
+	if asset.Site != "" {
+		meta = append(meta, asset.Site)
+	}
+	if len(asset.IPs) > 0 {
+		meta = append(meta, strings.Join(asset.IPs, ", "))
+	}
+	if n := len(a.data.ComponentsOn(asset.ID)); n == 1 {
+		meta = append(meta, "1 component")
+	} else if n > 1 {
+		meta = append(meta, fmt.Sprintf("%d components", n))
+	}
+	return shared.Item{ID: asset.ID, Title: asset.Title(), Meta: strings.Join(meta, " · "), Data: asset}
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, part := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}

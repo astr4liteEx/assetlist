@@ -1,0 +1,32 @@
+inventory  Assets  inventory.jsonl
+1 To do · 2 Assets · 3 Components · 4 Report · 2 assets
+╭─ Assets ─────────────────────────────╮ ╭─ A-001  web01.example.test ─────────────────────────────╮
+│A-001  web01.example.test  server · h…│ │web01.example.test                                       │
+│A-002  db01.example.test  server · he…│ │ID: A-001                                                │
+│                                      │ │Type: server                                             │
+│                                      │ │Site: headquarters                                       │
+│                                      │ │Hostname: web01.example.test                             │
+│                                      │ │Aliases: www.example.test                                │
+│                                      │ │IPs: 192.0.2.10                                          │
+│                                      │ │                                                         │
+│                                      │ │                                                         │
+│                                      │ │Components (3)                                           │
+│                                      │ │──────────────────────────                               │
+│                                      │ │C-001  Apache Tomcat 8.5.62  verified                    │
+│                                      │ │C-002  nginx 1.24.0  unverified                          │
+│                                      │ │C-003  OpenSSH 9.3  rejected                             │
+│                                      │ │                                                         │
+│                                      │ │Services (1)                                             │
+│                                      │ │────────────────────────                                 │
+│                                      │ │SVC-001  tcp/443 Apache Tomcat                           │
+│                                      │ │                                                         │
+│                                      │ │                                                         │
+│                                      │ │                                                         │
+│                                      │ │                                                         │
+│                                      │ │                                                         │
+│                                      │ │                                                         │
+│                                      │ │                                                         │
+│                                      │ │                                                         │
+╰──────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────╯
+m merge · S split · n add · e note · f filter · ctrl-f clear · ctrl-r refresh · y/Y copy · ? keys ·
+q quit

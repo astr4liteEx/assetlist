@@ -112,4 +112,13 @@ else
 	fail "the inventory module is missing"
 fi
 
+if [ -f tui/go.mod ]; then
+	echo "== inventory tui"
+	unformatted=$(cd tui && gofmt -l .)
+	[ -z "$unformatted" ] || fail "inventory/tui is not gofmt'd: $unformatted"
+	(cd tui && go build ./... && go vet ./... && go test -count=1 ./...)
+else
+	fail "the inventory TUI module is missing"
+fi
+
 echo "all checks passed"

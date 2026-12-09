@@ -1,0 +1,1 @@
+{"kind":"inventory-service","schema_version":1,"id":"SVC-001","asset_id":"A-001","port":443,"protocol":"tcp","name":"https","product":"Apache Tomcat","version":"8.5.62"}

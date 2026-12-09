@@ -1,0 +1,2 @@
+{"kind":"inventory-asset","schema_version":1,"id":"A-001","hostname":"web01.example.test","aliases":["www.example.test"],"ips":["192.0.2.10"],"site":"headquarters","type":"server","rev":"aaaa000000000001"}
+{"kind":"inventory-asset","schema_version":1,"id":"A-002","hostname":"db01.example.test","ips":["192.0.2.11"],"site":"headquarters","type":"server","notes":"database host","rev":"aaaa000000000002"}

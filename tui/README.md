@@ -1,0 +1,81 @@
+# inventory/tui
+
+The inventory's terminal interface. It is a separate Go module
+(`github.com/astr4liteEx/inventory/tui`) because it draws with Bubble Tea and
+`chainkit/tui`, while the `inventory` command stays small.
+
+It reads only through the inventory's public commands (`component get`,
+`asset get`, `list --kind ...`) and changes the file only by running its
+commands (`component verify|reject|add`, `asset add|merge|split`). A change
+names the record revision it read with `--if-rev`, so a record edited in
+another terminal is not decided by mistake. It never opens the inventory
+file.
+
+## Build and run
+
+```sh
+go build -o ../../bin/inventory-tui ./cmd/inventory-tui
+# from the inventory repository, with ../bin on PATH:
+inventory tui
+# or standalone:
+inventory-tui --file ./inventory.jsonl --theme terminal
+```
+
+`inventory tui` uses the extension protocol: the host finds
+`inventory-tui` on `PATH`, reads its `--describe` answer and passes
+`INVENTORY_BIN`, `INVENTORY_FILE` and the global flags through.
+
+Flags: `--file` (defaults to `$INVENTORY_FILE` or `./inventory.jsonl`),
+`--theme` (`charm`, `terminal`, `light`, or a file under
+`$XDG_CONFIG_HOME/inventory/themes/`), and `--inventory` (the command to run,
+defaults to `$INVENTORY_BIN` or `inventory` on `PATH`). Colour follows
+`NO_COLOR`, `TERM` and `COLORTERM` as the command line does.
+
+## Views and keys
+
+| View | Key | Shows |
+| --- | --- | --- |
+| To do | `1` | components the command's review says need a person |
+| Assets | `2` | assets, with their components and services on the right |
+| Components | `3` | every component with its computed identity and state |
+| Report | `4` | verified components; summary rows wait for `inventory summary` (step 8.1) and say so |
+
+The right side always follows the selected row. `enter` expands it, `esc`
+leaves it. `tab` moves between the list and the detail. `j`/`k`, arrows, `g`
+and `G` move; the detail scrolls when it has focus. `/` opens the command
+palette, `?` lists every key, `y` copies the detail and `Y` the row's ID via
+OSC 52, and `q` quits.
+
+| Key | Action |
+| --- | --- |
+| `v` | verify the selected components; asks a note and, for several, asks first |
+| `s` | correct the version and verify one component |
+| `r` | reject the selected components; asks a note and, for several, asks first |
+| `n` | add an asset or a component by hand; hand additions are verified by default |
+| `e` | add or edit the selected record's note |
+| `m` | merge the selected asset into another (Assets view) |
+| `S` | split components from the selected asset (Assets view) |
+| `space` | mark or unmark a component for a bulk action |
+| `f` | filter this view; `ctrl-f` clears the filter |
+| `ctrl-r` | read the inventory again |
+| `1`-`4` | switch view |
+
+Every change goes through an inventory command. The interface shows the
+command's own stderr when it fails, keeps the old view, and refreshes after
+the attempt. An empty inventory and a large one both scroll; the detail
+shows a component's sightings, conflicts, decision and note, and an asset's
+components and services.
+
+## Tests
+
+```sh
+go test ./...
+```
+
+The tests are headless: a fake runner records the exact commands, and
+`testdata/*.golden` pin the four views and the form, inspect and error
+states. No test needs a terminal or tmux; step 9.3 owns the terminal
+captures.
+
+The module needs the two local replaces `../../chainkit` and
+`../../chainkit/tui` because both are being rebuilt beside it.
