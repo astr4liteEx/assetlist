@@ -13,8 +13,8 @@ The stored model is decided in
 [docs/adr/0001-stored-model.md](docs/adr/0001-stored-model.md): one component
 kind, source sightings kept apart from the person's decisions, and
 verification on the component. Step 6.2 implements that model, the
-`inventory.jsonl` store and the basic commands; import, verification commands
-and merging follow in steps 6.3-6.5.
+`inventory.jsonl` store and the basic commands; verification is in step 6.4,
+merging and splitting are in 6.5, and import follows in 6.3.
 
 Keep the file local to the project, out of version control, and delete it with
 the project. Only hand-written fixtures with documentation addresses live in
@@ -32,6 +32,8 @@ inventory init
 inventory asset add --hostname web01.example.test --ip 192.0.2.10 --type server
 inventory asset get
 inventory asset set A-001 site headquarters
+inventory asset merge A-002 --into A-001
+inventory asset split A-001 C-002 C-003 --hostname web02.example.test --ip 192.0.2.11
 inventory component add --type software --asset A-001 \
 	--product "Apache Tomcat" --version 8.5.62 --cpe cpe:/a:apache:tomcat
 inventory component get C-001
@@ -54,6 +56,20 @@ note stay recorded. A rejection is retained, so a later scan cannot present a
 known false positive as new. `component get --todo` prints only the components
 that need a person; the to-do state is always derived from the current
 observations and the stored decision, never stored itself.
+
+`asset merge <source> --into <target>` corrects an asset split by mistake. The
+target's hand-written values win, its empty members are filled from the source,
+and the source hostname and aliases remain aliases. Services at the same port
+and protocol become one service; every other service, component, observation
+and decision moves to the target. The source asset disappears.
+
+`asset split <asset> <component>...` corrects an asset joined by mistake. It
+creates an asset from the same flags as `asset add` and moves the named
+components, their observations and their services to it. A service is copied
+when a component or sighting stays behind, and moves when nothing does.
+Verification, rejection and assessments are stored history and are never
+rewritten: a verified component whose place changed returns to the to-do list,
+while a rejection is only to-do again after a later sighting.
 
 Several components can be added by hand in one file, one JSON object per line:
 
@@ -85,4 +101,6 @@ tests.
   commands, hand-written ADR fixtures and Go tests.
 - Step 6.4: `component verify`, `component reject`, `component get --todo`,
   the bulk hand-addition prompt and its fixtures and tests.
+- Step 6.5: `asset merge` and `asset split`, moving observations and
+  decisions atomically without rewriting the history they record.
 - Branch `rebuild` is the integration branch. The repository has no remote.
