@@ -25,7 +25,7 @@ type MemberSource struct {
 
 // Conflict is one member two sources disagreed about.
 type Conflict struct {
-	Member   string     `json:"member"`
+	Member    string     `json:"member"`
 	Sightings []Sighting `json:"sightings"`
 }
 

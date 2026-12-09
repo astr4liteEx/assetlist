@@ -81,29 +81,39 @@ func command(use, short, example string, roles ...string) *cobra.Command {
 	if len(roles) == 0 {
 		roles = []string{record.RoleSource}
 	}
+	slices.Sort(roles)
+	roles = slices.Compact(roles)
 	return &cobra.Command{
-		Use:         use,
-		Short:       short,
-		Example:     example,
-		Annotations: map[string]string{cli.InputAnnotation: "", cli.OutputAnnotation: "records", cli.RolesAnnotation: strings.Join(roles, ",")},
+		Use:          use,
+		Short:        short,
+		Example:      example,
+		Annotations:  map[string]string{cli.InputAnnotation: "", cli.OutputAnnotation: "records", cli.RolesAnnotation: strings.Join(roles, ",")},
 		SilenceUsage: true,
 	}
 }
 
-// report writes one problem on both streams.
-func report(cmd *cobra.Command, path string, line int, rule, format string, a ...any) error {
+// emitProblem writes one problem on both streams.
+func emitProblem(cmd *cobra.Command, path string, line int, rule, format string, a ...any) error {
 	p := record.Problem{
 		Kind: record.KindProblem, SchemaVersion: 1, Path: path, Line: line,
 		Rule: rule, Level: record.Error, Message: fmt.Sprintf(format, a...), Command: "inventory",
 	}
 	if err := record.Emit(cmd.OutOrStdout(), p); err != nil {
-		return cli.Exit(cli.ExitProblems, err)
+		return err
 	}
 	where := path
 	if line > 0 {
 		where = fmt.Sprintf("%s:%d", path, line)
 	}
 	fmt.Fprintf(cmd.ErrOrStderr(), "inventory: %s: %s\n", where, p.Message)
+	return nil
+}
+
+// report writes one problem on both streams and ends the command with exit 1.
+func report(cmd *cobra.Command, path string, line int, rule, format string, a ...any) error {
+	if err := emitProblem(cmd, path, line, rule, format, a...); err != nil {
+		return cli.Exit(cli.ExitProblems, err)
+	}
 	return cli.Exit(cli.ExitProblems, nil)
 }
 
@@ -116,8 +126,8 @@ func open(cmd *cobra.Command) (*store.Store, error) {
 		return nil, report(cmd, path, 0, "readable", "%v", err)
 	case len(problems) > 0:
 		for _, p := range problems {
-			if err := report(cmd, p.Path, p.Line, p.Rule, "%s", p.Message); err != nil {
-				return nil, err
+			if err := emitProblem(cmd, p.Path, p.Line, p.Rule, "%s", p.Message); err != nil {
+				return nil, cli.Exit(cli.ExitProblems, err)
 			}
 		}
 		return nil, cli.Exit(cli.ExitProblems, nil)
@@ -137,6 +147,12 @@ func finish(cmd *cobra.Command, s *store.Store, changed ...*model.Record) error 
 		return report(cmd, s.Path, 0, rule, "%v", err)
 	}
 	for _, rec := range changed {
+		if rec.Kind == model.KindComponent {
+			if err := printComponent(cmd, s, rec); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := printRecord(cmd, rec); err != nil {
 			return err
 		}
@@ -180,7 +196,7 @@ func revisionHash(b []byte) string {
 }
 
 func initCommand() *cobra.Command {
-	cmd := command("init", "Make an empty inventory in this folder", "inventory init")
+	cmd := command("init", "Make an empty inventory in this folder", "inventory init", record.RoleSink)
 	cmd.Args = cobra.NoArgs
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		path := filePath(cmd)
@@ -201,9 +217,9 @@ func initCommand() *cobra.Command {
 
 func assetCommand() *cobra.Command {
 	noun := command("asset", "Assets: machines and devices", "inventory asset add --hostname web01 --ip 192.0.2.10")
-	add := command("asset add", "Add an asset by hand", "inventory asset add --hostname web01 --ip 192.0.2.10")
-	get := command("asset get [<id>...]", "Print assets, all or some", "inventory asset get", "inventory asset get A-001")
-	set := command("asset set <id> <member> <value>", "Fill in an asset member", "inventory asset set A-001 site headquarters")
+	add := command("add", "Add an asset by hand", "inventory asset add --hostname web01 --ip 192.0.2.10", record.RoleSink)
+	get := command("get [<id>...]", "Print assets, all or some", "inventory asset get", "inventory asset get A-001")
+	set := command("set <id> <member> <value>", "Fill in an asset member", "inventory asset set A-001 site headquarters", record.RoleSink)
 	noun.AddCommand(add, get, set)
 
 	add.Flags().String("hostname", "", "The asset's best name")
@@ -221,12 +237,13 @@ func assetCommand() *cobra.Command {
 		r.Aliases, _ = cmd.Flags().GetStringArray("alias")
 		r.IPs, _ = cmd.Flags().GetStringArray("ip")
 		r.MACs, _ = cmd.Flags().GetStringArray("mac")
-		if err := r.Validate(); err != nil {
-			return cli.Usagef("%v", err)
-		}
 		s, err := open(cmd)
 		if err != nil {
 			return err
+		}
+		r.ID = s.IDs().Next(model.KindAsset)
+		if err := r.Validate(); err != nil {
+			return cli.Usagef("%v", err)
 		}
 		if err := s.Add(r); err != nil {
 			return report(cmd, s.Path, 0, "write", "%v", err)
@@ -297,10 +314,10 @@ func assetCommand() *cobra.Command {
 
 func componentCommand() *cobra.Command {
 	noun := command("component", "Components: operating systems, hardware and software", "inventory component add --type software --asset A-001 --product Apache --version 1.2")
-	add := command("component add", "Add a component by hand", "inventory component add --type software --asset A-001 --product Apache --version 1.2")
-	get := command("component get [<id>...]", "Print components with their computed identity", "inventory component get", "inventory component get C-001")
-	set := command("component set <id> <member> <value>", "Correct one identity member", "inventory component set C-001 version 8.5.62")
-	unset := command("component unset <id> <member>", "Clear one correction", "inventory component unset C-001 version")
+	add := command("add", "Add a component by hand", "inventory component add --type software --asset A-001 --product Apache --version 1.2", record.RoleSink)
+	get := command("get [<id>...]", "Print components with their computed identity", "inventory component get", "inventory component get C-001")
+	set := command("set <id> <member> <value>", "Correct one identity member", "inventory component set C-001 version 8.5.62", record.RoleSink)
+	unset := command("unset <id> <member>", "Clear one correction", "inventory component unset C-001 version", record.RoleSink)
 	noun.AddCommand(add, get, set, unset)
 
 	add.Flags().String("type", "", "os, hardware or software")
@@ -349,12 +366,13 @@ func componentCommand() *cobra.Command {
 		}
 		// The decided identity is filled in after the hand sighting exists.
 		c.Verification = &model.Verification{State: "unverified"}
-		if err := c.Validate(); err != nil {
-			return cli.Usagef("%v", err)
-		}
 		s, err := open(cmd)
 		if err != nil {
 			return err
+		}
+		c.ID = s.IDs().Next(model.KindComponent)
+		if err := c.Validate(); err != nil {
+			return cli.Usagef("%v", err)
 		}
 		seen := time.Now().UTC().Format("2006-01-02")
 		o := &model.Record{

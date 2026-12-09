@@ -1,0 +1,7 @@
+{"kind":"inventory-asset","schema_version":1,"id":"A-001","hostname":"web01.example.test","ips":["192.0.2.10"],"type":"server"}
+{"kind":"inventory-component","schema_version":1,"id":"C-001","type":"software","asset_id":"A-001","verification":{"state":"unverified"}}
+{"kind":"inventory-scan","schema_version":1,"id":"SC-001","seen":"2026-01-01","coverage":"complete","depth":2}
+{"kind":"inventory-scan","schema_version":1,"id":"SC-002","seen":"2026-02-01","coverage":"filtered","depth":3}
+{"kind":"inventory-scan","schema_version":1,"id":"SC-003","seen":"2026-03-01","coverage":"complete","depth":2}
+{"kind":"inventory-scan","schema_version":1,"id":"SC-004","seen":"2026-04-01","coverage":"complete","depth":1}
+{"kind":"inventory-observation","schema_version":1,"id":"O-001","source":{"type":"nessus","scan_id":"SC-001"},"seen":"2026-01-01","asset_id":"A-001","component_id":"C-001","identity":{"product":"OpenSSH","version":"9.6"}}

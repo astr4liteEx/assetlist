@@ -1,0 +1,7 @@
+{"kind":"inventory-asset","schema_version":1,"id":"A-001","hostname":"web01.example.test","ips":["192.0.2.10"],"type":"server","rack":"R-01"}
+{"kind":"inventory-service","schema_version":1,"id":"SVC-001","asset_id":"A-001","port":8080,"protocol":"tcp","name":"www","product":"Apache Tomcat","version":"8.5.62"}
+{"kind":"inventory-component","schema_version":1,"id":"C-001","type":"software","asset_id":"A-001","service_id":"SVC-001","verification":{"state":"unverified"}}
+{"kind":"inventory-scan","schema_version":1,"id":"SC-001","seen":"2026-01-15","file":"scan-2026-01-15.nessus","coverage":"complete","depth":1}
+{"kind":"inventory-observation","schema_version":1,"id":"O-001","source":{"type":"nessus","scan_id":"SC-001"},"seen":"2026-01-15","asset_id":"A-001","service_id":"SVC-001","component_id":"C-001","identity":{"product":"Apache Tomcat","version":"8.5.62","cpe":"cpe:/a:apache:tomcat"}}
+{"kind":"inventory-assessment","schema_version":1,"id":"AS-001","subject_id":"C-001","assessed":{"asset_id":"A-001","service_id":"SVC-001","product":"Apache Tomcat","version":"8.5.62","cpe":"cpe:/a:apache:tomcat"},"action":"upgrade","latest":"8.5.100","assessed_at":"2026-01-16T10:00:00Z"}
+{"kind":"x-note","schema_version":1,"text":"kept as it is"}

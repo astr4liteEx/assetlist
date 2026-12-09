@@ -1,0 +1,8 @@
+{"kind":"inventory-asset","schema_version":1,"id":"A-001","hostname":"web01.example.test","ips":["192.0.2.10"],"type":"server"}
+{"kind":"inventory-component","schema_version":1,"id":"C-001","type":"software","asset_id":"A-001","verification":{"state":"verified","at":"2026-02-01","note":"checked on the server","identity":{"asset_id":"A-001","product":"Apache Tomcat","version":"1.0"}}}
+{"kind":"inventory-component","schema_version":1,"id":"C-002","type":"software","asset_id":"A-001","verification":{"state":"rejected","at":"2026-02-01","note":"stale registry entry","identity":{"asset_id":"A-001","product":"nginx","version":"1.0"}}}
+{"kind":"inventory-observation","schema_version":1,"id":"O-001","source":{"type":"nessus"},"seen":"2026-01-01","asset_id":"A-001","component_id":"C-001","identity":{"product":"Apache Tomcat","version":"1.0"}}
+{"kind":"inventory-observation","schema_version":1,"id":"O-002","source":{"type":"nessus"},"seen":"2026-03-01","asset_id":"A-001","component_id":"C-001","identity":{"product":"Apache Tomcat","version":"2.0"}}
+{"kind":"inventory-observation","schema_version":1,"id":"O-003","source":{"type":"nessus"},"seen":"2026-01-01","asset_id":"A-001","component_id":"C-002","identity":{"product":"nginx","version":"1.0"}}
+{"kind":"inventory-observation","schema_version":1,"id":"O-004","source":{"type":"nessus"},"seen":"2026-03-01","asset_id":"A-001","component_id":"C-002","identity":{"product":"nginx","version":"1.0"}}
+{"kind":"inventory-assessment","schema_version":1,"id":"AS-001","subject_id":"C-001","assessed":{"asset_id":"A-001","product":"Apache Tomcat","version":"1.0"},"action":"upgrade","assessed_at":"2026-02-02T10:00:00Z"}

@@ -248,17 +248,21 @@ func Encode(r *Record) ([]byte, error) {
 	return json.Marshal(r, json.Deterministic(true))
 }
 
-// Clone is a copy that shares nothing with the record.
+// Clone is a copy that shares nothing with the record. A new record may not
+// have an ID yet, so the copy checks the form only when the caller validates.
 func (r *Record) Clone() *Record {
 	b, err := Encode(r)
 	if err != nil {
 		panic("model: a record does not encode: " + err.Error())
 	}
-	c, err := Decode(b)
-	if err != nil {
+	var c Record
+	if err := json.Unmarshal(b, &c); err != nil {
 		panic("model: an encoded record does not decode: " + err.Error())
 	}
-	return c
+	if c.SchemaVersion == 0 {
+		c.SchemaVersion = SchemaVersion
+	}
+	return &c
 }
 
 // Stored is the record without members only printed with it.
@@ -390,8 +394,8 @@ func (v *Verification) Validate() error {
 		return fmt.Errorf("%q is not unverified, verified or rejected", v.State)
 	}
 	if v.State == "unverified" {
-		if v.Identity != nil && v.At != "" {
-			return fmt.Errorf("an unverified component has no decided identity")
+		if v.Identity != nil || v.At != "" {
+			return fmt.Errorf("an unverified component has no decided identity and date")
 		}
 		return nil
 	}
