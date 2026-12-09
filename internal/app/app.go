@@ -1,0 +1,575 @@
+// Package app holds the inventory command table and its in-process entry
+// point. Tests call Run with a temporary file, never a real inventory.
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/astr4liteEx/chainkit/cli"
+	"github.com/astr4liteEx/chainkit/record"
+
+	"github.com/astr4liteEx/inventory/internal/model"
+	"github.com/astr4liteEx/inventory/internal/store"
+)
+
+// Version is a development build's version.
+const Version = "dev"
+
+// DefaultFile is the inventory of the folder a command is run in.
+const DefaultFile = "inventory.jsonl"
+
+// NewTool describes the command once.
+func NewTool() *cli.Tool {
+	t := &cli.Tool{
+		Name:    "inventory",
+		Summary: "Keep a project's assets, components and the evidence about them in one file",
+		Long: "inventory keeps one project's assets, components, services, scans and\n" +
+			"observations in one local JSON Lines file. It is the file's only writer.\n" +
+			"Hand-added components are verified; scan-created ones are not, until a person\n" +
+			"verifies or rejects them with the commands added in later steps.",
+		Version:        Version,
+		SchemaVersions: schemaVersions(),
+		Commands: []*cobra.Command{
+			initCommand(),
+			assetCommand(),
+			componentCommand(),
+			listCommand(),
+			showCommand(),
+		},
+	}
+	t.Globals = func(root *cobra.Command) {
+		root.PersistentFlags().String("file", "", "The inventory ($INVENTORY_FILE, or ./"+DefaultFile+")")
+	}
+	return t
+}
+
+// Run is the whole program apart from the process's streams.
+func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return cli.Run(ctx, NewTool(), args, stdin, stdout, stderr)
+}
+
+func schemaVersions() map[string]int {
+	out := map[string]int{}
+	for _, kind := range model.Kinds {
+		out[kind.Name] = model.SchemaVersion
+	}
+	return out
+}
+
+// filePath is the inventory a command is about.
+func filePath(cmd *cobra.Command) string {
+	if path, _ := cmd.Flags().GetString("file"); path != "" {
+		return path
+	}
+	if path := os.Getenv("INVENTORY_FILE"); path != "" {
+		return path
+	}
+	return DefaultFile
+}
+
+// command returns a fresh command with the metadata every entry shares.
+func command(use, short, example string, roles ...string) *cobra.Command {
+	if len(roles) == 0 {
+		roles = []string{record.RoleSource}
+	}
+	return &cobra.Command{
+		Use:         use,
+		Short:       short,
+		Example:     example,
+		Annotations: map[string]string{cli.InputAnnotation: "", cli.OutputAnnotation: "records", cli.RolesAnnotation: strings.Join(roles, ",")},
+		SilenceUsage: true,
+	}
+}
+
+// report writes one problem on both streams.
+func report(cmd *cobra.Command, path string, line int, rule, format string, a ...any) error {
+	p := record.Problem{
+		Kind: record.KindProblem, SchemaVersion: 1, Path: path, Line: line,
+		Rule: rule, Level: record.Error, Message: fmt.Sprintf(format, a...), Command: "inventory",
+	}
+	if err := record.Emit(cmd.OutOrStdout(), p); err != nil {
+		return cli.Exit(cli.ExitProblems, err)
+	}
+	where := path
+	if line > 0 {
+		where = fmt.Sprintf("%s:%d", path, line)
+	}
+	fmt.Fprintf(cmd.ErrOrStderr(), "inventory: %s: %s\n", where, p.Message)
+	return cli.Exit(cli.ExitProblems, nil)
+}
+
+// open loads the inventory, or reports why it cannot.
+func open(cmd *cobra.Command) (*store.Store, error) {
+	path := filePath(cmd)
+	s, problems, err := store.Load(path)
+	switch {
+	case err != nil:
+		return nil, report(cmd, path, 0, "readable", "%v", err)
+	case len(problems) > 0:
+		for _, p := range problems {
+			if err := report(cmd, p.Path, p.Line, p.Rule, "%s", p.Message); err != nil {
+				return nil, err
+			}
+		}
+		return nil, cli.Exit(cli.ExitProblems, nil)
+	case !s.Exists:
+		return nil, report(cmd, path, 0, "readable", "there is no inventory here: make one with inventory init, or name one with --file")
+	}
+	return s, nil
+}
+
+// finish saves and prints the records the command changed.
+func finish(cmd *cobra.Command, s *store.Store, changed ...*model.Record) error {
+	if err := s.Save(); err != nil {
+		rule := "write"
+		if errors.Is(err, store.ErrChanged) {
+			rule = "rev"
+		}
+		return report(cmd, s.Path, 0, rule, "%v", err)
+	}
+	for _, rec := range changed {
+		if err := printRecord(cmd, rec); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func printRecord(cmd *cobra.Command, rec *model.Record) error {
+	out := rec.Stored()
+	out.Rev = revision(rec)
+	if err := record.Emit(cmd.OutOrStdout(), out); err != nil {
+		return cli.Exit(cli.ExitProblems, err)
+	}
+	return nil
+}
+
+func revision(rec *model.Record) string {
+	b, err := model.Encode(rec.Stored())
+	if err != nil {
+		return ""
+	}
+	// The file's revision is for the whole file; a record's rev identifies
+	// the record as it was printed.
+	sum := revisionHash(b)
+	return sum
+}
+
+func revisionHash(b []byte) string {
+	const hex = "0123456789abcdef"
+	h := uint64(1469598103934665603)
+	for _, c := range b {
+		h ^= uint64(c)
+		h *= 1099511628211
+	}
+	var out [16]byte
+	for i := range out {
+		out[15-i] = hex[h&0xf]
+		h >>= 4
+	}
+	return string(out[:])
+}
+
+func initCommand() *cobra.Command {
+	cmd := command("init", "Make an empty inventory in this folder", "inventory init")
+	cmd.Args = cobra.NoArgs
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		path := filePath(cmd)
+		s, problems, err := store.Load(path)
+		if err != nil {
+			return report(cmd, path, 0, "readable", "%v", err)
+		}
+		if len(problems) > 0 || s.Exists {
+			return report(cmd, path, 0, "write", "there is an inventory here already")
+		}
+		if err := s.Save(); err != nil {
+			return report(cmd, path, 0, "write", "%v", err)
+		}
+		return nil
+	}
+	return cmd
+}
+
+func assetCommand() *cobra.Command {
+	noun := command("asset", "Assets: machines and devices", "inventory asset add --hostname web01 --ip 192.0.2.10")
+	add := command("asset add", "Add an asset by hand", "inventory asset add --hostname web01 --ip 192.0.2.10")
+	get := command("asset get [<id>...]", "Print assets, all or some", "inventory asset get", "inventory asset get A-001")
+	set := command("asset set <id> <member> <value>", "Fill in an asset member", "inventory asset set A-001 site headquarters")
+	noun.AddCommand(add, get, set)
+
+	add.Flags().String("hostname", "", "The asset's best name")
+	add.Flags().StringArray("alias", nil, "Another name for it")
+	add.Flags().StringArray("ip", nil, "An IP address")
+	add.Flags().StringArray("mac", nil, "A MAC address")
+	add.Flags().String("site", "", "Where it is")
+	add.Flags().String("type", "", "What it is: "+strings.Join(model.AssetTypes, ", "))
+	add.Flags().String("notes", "", "Anything worth keeping")
+	add.RunE = func(cmd *cobra.Command, args []string) error {
+		if len(args) > 0 {
+			return cli.Usagef("takes flags, not arguments")
+		}
+		r := &model.Record{Kind: model.KindAsset, SchemaVersion: model.SchemaVersion, Hostname: flag(cmd, "hostname"), Site: flag(cmd, "site"), Type: flag(cmd, "type"), Notes: flag(cmd, "notes")}
+		r.Aliases, _ = cmd.Flags().GetStringArray("alias")
+		r.IPs, _ = cmd.Flags().GetStringArray("ip")
+		r.MACs, _ = cmd.Flags().GetStringArray("mac")
+		if err := r.Validate(); err != nil {
+			return cli.Usagef("%v", err)
+		}
+		s, err := open(cmd)
+		if err != nil {
+			return err
+		}
+		if err := s.Add(r); err != nil {
+			return report(cmd, s.Path, 0, "write", "%v", err)
+		}
+		return finish(cmd, s, r)
+	}
+
+	get.RunE = func(cmd *cobra.Command, args []string) error {
+		s, err := open(cmd)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			for _, r := range s.Records() {
+				if r.Kind == model.KindAsset {
+					if err := printRecord(cmd, r); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		}
+		for _, id := range args {
+			r := s.Get(model.KindAsset, id)
+			if r == nil {
+				return report(cmd, s.Path, 0, "exists", "there is no asset %s", id)
+			}
+			if err := printRecord(cmd, r); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	set.RunE = func(cmd *cobra.Command, args []string) error {
+		if len(args) != 3 {
+			return cli.Usagef("needs an ID, a member and a value")
+		}
+		member, value := args[1], args[2]
+		s, err := open(cmd)
+		if err != nil {
+			return err
+		}
+		r := s.Get(model.KindAsset, args[0])
+		if r == nil {
+			return report(cmd, s.Path, 0, "exists", "there is no asset %s", args[0])
+		}
+		next := r.Clone()
+		switch member {
+		case "hostname":
+			next.Hostname = value
+		case "site":
+			next.Site = value
+		case "type":
+			next.Type = value
+		case "notes":
+			next.Notes = value
+		default:
+			return cli.Usagef("asset has no member %s", member)
+		}
+		if err := s.Put(next); err != nil {
+			return report(cmd, s.Path, 0, "write", "%v", err)
+		}
+		return finish(cmd, s, next)
+	}
+	return noun
+}
+
+func componentCommand() *cobra.Command {
+	noun := command("component", "Components: operating systems, hardware and software", "inventory component add --type software --asset A-001 --product Apache --version 1.2")
+	add := command("component add", "Add a component by hand", "inventory component add --type software --asset A-001 --product Apache --version 1.2")
+	get := command("component get [<id>...]", "Print components with their computed identity", "inventory component get", "inventory component get C-001")
+	set := command("component set <id> <member> <value>", "Correct one identity member", "inventory component set C-001 version 8.5.62")
+	unset := command("component unset <id> <member>", "Clear one correction", "inventory component unset C-001 version")
+	noun.AddCommand(add, get, set, unset)
+
+	add.Flags().String("type", "", "os, hardware or software")
+	add.Flags().String("asset", "", "The asset it belongs to")
+	add.Flags().String("service", "", "The service where it was found, when one applies")
+	add.Flags().String("path", "", "Where the software is installed")
+	add.Flags().Int("port", 0, "The port where it was found")
+	add.Flags().String("protocol", "", "tcp or udp")
+	for _, f := range []struct{ name, help string }{
+		{"manufacturer", "Who made it"},
+		{"model", "The model, never a serial number"},
+		{"product", "The product's name"},
+		{"version", "The installed version"},
+		{"edition", "The edition"},
+		{"build", "The build"},
+		{"cpe", "The product's CPE name"},
+		{"product-id", "The lifecycle source's name for it"},
+		{"release", "The lifecycle source's release"},
+	} {
+		add.Flags().String(f.name, "", f.help)
+	}
+	add.Flags().Bool("backported", false, "Fixes are back-ported")
+	add.Flags().Bool("verified", false, "Mark the new component verified")
+	add.Flags().Bool("unverified", false, "Leave the new component unverified")
+	add.Flags().String("notes", "", "Anything worth keeping")
+	add.RunE = func(cmd *cobra.Command, args []string) error {
+		if len(args) > 0 {
+			return cli.Usagef("takes flags, not arguments")
+		}
+		if cmd.Flags().Changed("verified") && cmd.Flags().Changed("unverified") {
+			return cli.Usagef("--verified and --unverified cannot both be given")
+		}
+		identity := identityFromFlags(cmd)
+		if err := identity.Validate(); err != nil {
+			return cli.Usagef("no identity member: %v", err)
+		}
+		c := &model.Record{
+			Kind: model.KindComponent, SchemaVersion: model.SchemaVersion,
+			Type: flag(cmd, "type"), AssetID: flag(cmd, "asset"), ServiceID: flag(cmd, "service"),
+			Path: flag(cmd, "path"), Port: intFlag(cmd, "port"), Protocol: flag(cmd, "protocol"),
+			Notes: flag(cmd, "notes"),
+		}
+		state := "verified"
+		if boolFlag(cmd, "unverified") {
+			state = "unverified"
+		}
+		// The decided identity is filled in after the hand sighting exists.
+		c.Verification = &model.Verification{State: "unverified"}
+		if err := c.Validate(); err != nil {
+			return cli.Usagef("%v", err)
+		}
+		s, err := open(cmd)
+		if err != nil {
+			return err
+		}
+		seen := time.Now().UTC().Format("2006-01-02")
+		o := &model.Record{
+			Kind: model.KindObservation, SchemaVersion: model.SchemaVersion,
+			Source: &model.Source{Type: "manual"}, Seen: seen,
+			AssetID: c.AssetID, ServiceID: c.ServiceID, ComponentID: c.ID,
+			Identity: &identity,
+		}
+		if err := s.Add(c); err != nil {
+			return report(cmd, s.Path, 0, "write", "%v", err)
+		}
+		o.ComponentID = c.ID
+		if err := s.Add(o); err != nil {
+			return report(cmd, s.Path, 0, "write", "%v", err)
+		}
+		if state == "verified" {
+			p := model.Project(c, s.Records())
+			c.Verification.State = state
+			c.Verification.At = time.Now().UTC().Format(time.RFC3339)
+			c.Verification.Note = "added by hand"
+			c.Verification.Identity = &p.Identity
+			if err := s.Put(c); err != nil {
+				return report(cmd, s.Path, 0, "write", "%v", err)
+			}
+		} else {
+			c.Verification.State = state
+			if err := s.Put(c); err != nil {
+				return report(cmd, s.Path, 0, "write", "%v", err)
+			}
+		}
+		return finish(cmd, s, c)
+	}
+
+	get.RunE = func(cmd *cobra.Command, args []string) error {
+		s, err := open(cmd)
+		if err != nil {
+			return err
+		}
+		ids := args
+		if len(ids) == 0 {
+			for _, r := range s.Records() {
+				if r.Kind == model.KindComponent {
+					ids = append(ids, r.ID)
+				}
+			}
+		}
+		for _, id := range ids {
+			c := s.Get(model.KindComponent, id)
+			if c == nil {
+				return report(cmd, s.Path, 0, "exists", "there is no component %s", id)
+			}
+			if err := printComponent(cmd, s, c); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	edit := func(clear bool) func(*cobra.Command, []string) error {
+		return func(cmd *cobra.Command, args []string) error {
+			if clear && len(args) != 2 {
+				return cli.Usagef("needs an ID and a member")
+			}
+			if !clear && len(args) != 3 {
+				return cli.Usagef("needs an ID, a member and a value")
+			}
+			member := args[1]
+			if !slices.Contains(model.IdentityMembers, member) {
+				return cli.Usagef("%s is not an identity member", member)
+			}
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			c := s.Get(model.KindComponent, args[0])
+			if c == nil {
+				return report(cmd, s.Path, 0, "exists", "there is no component %s", args[0])
+			}
+			next := c.Clone()
+			if next.Overrides == nil {
+				next.Overrides = map[string]any{}
+			}
+			if clear {
+				delete(next.Overrides, member)
+			} else {
+				value := args[2]
+				if member == "backported" {
+					switch value {
+					case "yes", "true":
+						next.Overrides[member] = true
+					case "no", "false":
+						next.Overrides[member] = false
+					default:
+						return cli.Usagef("backported takes yes or no")
+					}
+				} else if member == "port" {
+					var n int
+					if _, err := fmt.Sscanf(value, "%d", &n); err != nil || n < 1 || n > 65535 {
+						return cli.Usagef("%q is not a port", value)
+					}
+					next.Overrides[member] = n
+				} else {
+					next.Overrides[member] = value
+				}
+			}
+			if len(next.Overrides) == 0 {
+				next.Overrides = nil
+			}
+			if err := s.Put(next); err != nil {
+				return report(cmd, s.Path, 0, "write", "%v", err)
+			}
+			return finish(cmd, s, next)
+		}
+	}
+	set.RunE = edit(false)
+	unset.RunE = edit(true)
+	return noun
+}
+
+func identityFromFlags(cmd *cobra.Command) model.Identity {
+	i := model.Identity{
+		Manufacturer: flag(cmd, "manufacturer"), Model: flag(cmd, "model"),
+		Product: flag(cmd, "product"), Version: flag(cmd, "version"),
+		Edition: flag(cmd, "edition"), Build: flag(cmd, "build"),
+		CPE: flag(cmd, "cpe"), ProductID: flag(cmd, "product-id"),
+		Release: flag(cmd, "release"),
+	}
+	if cmd.Flags().Changed("backported") {
+		b := boolFlag(cmd, "backported")
+		i.Backported = &b
+	}
+	return i
+}
+
+type componentOutput struct {
+	*model.Record
+	Identity model.Identity `json:"identity"`
+	Review   model.Review   `json:"review"`
+}
+
+func printComponent(cmd *cobra.Command, s *store.Store, c *model.Record) error {
+	records := s.Records()
+	projection := model.Project(c, records)
+	assessment := model.FindAssessment(c.ID, records)
+	view := componentOutput{
+		Record:   c.Stored(),
+		Identity: projection.Identity,
+		Review:   model.ReviewComponent(c, projection, records, records, assessment),
+	}
+	view.Rev = revision(c)
+	if err := record.Emit(cmd.OutOrStdout(), view); err != nil {
+		return cli.Exit(cli.ExitProblems, err)
+	}
+	return nil
+}
+
+func listCommand() *cobra.Command {
+	cmd := command("list", "Print every stored record", "inventory list", "inventory list --kind inventory-component")
+	cmd.Flags().StringArray("kind", nil, "Only these kinds")
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if len(args) > 0 {
+			return cli.Usagef("takes no arguments; name kinds with --kind")
+		}
+		s, err := open(cmd)
+		if err != nil {
+			return err
+		}
+		kinds, _ := cmd.Flags().GetStringArray("kind")
+		for _, r := range s.Records() {
+			if len(kinds) > 0 && !slices.ContainsFunc(kinds, func(k string) bool {
+				kind, ok := model.KindNamed(k)
+				return ok && kind.Name == r.Kind
+			}) {
+				continue
+			}
+			if err := printRecord(cmd, r); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return cmd
+}
+
+func showCommand() *cobra.Command {
+	cmd := command("show <id>", "Print one record with what is derived about it", "inventory show C-001")
+	cmd.Args = cobra.ExactArgs(1)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		s, err := open(cmd)
+		if err != nil {
+			return err
+		}
+		r := s.Find(args[0])
+		if r == nil {
+			return report(cmd, s.Path, 0, "exists", "there is no record %s", args[0])
+		}
+		if r.Kind == model.KindComponent {
+			return printComponent(cmd, s, r)
+		}
+		return printRecord(cmd, r)
+	}
+	return cmd
+}
+
+func flag(cmd *cobra.Command, name string) string {
+	v, _ := cmd.Flags().GetString(name)
+	return v
+}
+
+func boolFlag(cmd *cobra.Command, name string) bool {
+	v, _ := cmd.Flags().GetBool(name)
+	return v
+}
+
+func intFlag(cmd *cobra.Command, name string) int {
+	v, _ := cmd.Flags().GetInt(name)
+	return v
+}
