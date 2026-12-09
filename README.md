@@ -92,7 +92,10 @@ terminal. Scan imports are never asked about and always start unverified.
 A component's current identity is computed from its source sightings and the
 person's overrides every time it is read, so the stored component does not
 copy the scanner's value. `component get` and `show` also print the derived
-to-do state and any disagreement between sources.
+to-do state and any disagreement between sources. `component set <id> notes
+<text>` edits the free-text note without touching the identity, overrides or
+verification; `component unset <id> notes` clears it. The TUI's note form
+uses this command.
 
 Run `scripts/check.sh` before finishing. It checks the public boundary,
 documentation links, shell syntax, and `gofmt`, `go build`, `go vet` and the Go
