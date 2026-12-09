@@ -43,13 +43,30 @@ type importOptions struct {
 
 // importRecord is one parsed input line. Exactly one of the pointers is set.
 type importRecord struct {
-	path    string
-	line    int
-	host    *ckrecord.Host
-	part    *ckrecord.Component
-	service *ckrecord.Service
-	obs     *ckrecord.Observation
-	scope   *scopeRow
+	path       string
+	line       int
+	host       *ckrecord.Host
+	part       *ckrecord.Component
+	service    *ckrecord.Service
+	obs        *ckrecord.Observation
+	scope      *scopeRow
+	assessment *assessmentRow
+}
+
+// assessmentRow is one assetcycle assessment. The verifier maps it onto the
+// inventory's own assessment kind; only the members the mapping needs are
+// typed, so a newer checker's extra members are ignored.
+type assessmentRow struct {
+	Kind          string              `json:"kind"`
+	SchemaVersion int                 `json:"schema_version"`
+	SubjectID     string              `json:"subject_id"`
+	Subject       *ckrecord.Component `json:"subject"`
+	Outdated      string              `json:"outdated"`
+	Unsupported   string              `json:"unsupported"`
+	Action        string              `json:"action"`
+	Latest        string              `json:"latest,omitzero"`
+	Reasons       []string            `json:"reasons"`
+	AssessedAt    string              `json:"assessed_at"`
 }
 
 // scopeRow is rpt's scope record. Only the members import needs are typed;
@@ -287,8 +304,19 @@ func readImportStream(cmd *cobra.Command, path string, r io.Reader, out *readImp
 				continue
 			}
 			out.records = append(out.records, importRecord{path: path, line: line, scope: &v})
+		case "assetcycle-assessment":
+			var v assessmentRow
+			if err := json.Unmarshal(rec.Raw, &v); err != nil {
+				out.problem(cmd, path, line, "input", "assessment is not readable: %v", err)
+				continue
+			}
+			if msg := checkAssessment(&v); msg != "" {
+				out.problem(cmd, path, line, "records", "%s", msg)
+				continue
+			}
+			out.records = append(out.records, importRecord{path: path, line: line, assessment: &v})
 		default:
-			out.problem(cmd, path, line, "records", "%q is not a record this command imports; it reads host, component, service, observation and scope", rec.Kind)
+			out.problem(cmd, path, line, "records", "%q is not a record this command imports; it reads host, component, service, observation, scope and assetcycle-assessment", rec.Kind)
 		}
 	}
 	return nil
@@ -398,6 +426,32 @@ func checkScope(s *scopeRow) string {
 	}
 	if s.Protocol != "" && s.Protocol != "tcp" && s.Protocol != "udp" {
 		return fmt.Sprintf("scope protocol %q is not tcp or udp", s.Protocol)
+	}
+	return ""
+}
+
+// checkAssessment checks the assetcycle kind before its identity is mapped
+// onto the inventory's assessment kind. An assessment must name the
+// inventory component it judged; a shared component without that ID cannot
+// be attached.
+func checkAssessment(a *assessmentRow) string {
+	if a.Kind != "assetcycle-assessment" {
+		return fmt.Sprintf("kind %q is not assetcycle-assessment", a.Kind)
+	}
+	if a.SchemaVersion != 1 {
+		return fmt.Sprintf("schema version %d is not known to this version", a.SchemaVersion)
+	}
+	if a.SubjectID == "" {
+		return "assessment has no subject_id naming the inventory component it judged"
+	}
+	if a.Subject == nil {
+		return "assessment has no subject component"
+	}
+	if a.Outdated == "" || a.Unsupported == "" || a.Action == "" || a.Reasons == nil || a.AssessedAt == "" {
+		return "assessment needs outdated, unsupported, action, reasons and assessed_at"
+	}
+	if _, ok := parseWhen(a.AssessedAt); !ok {
+		return fmt.Sprintf("%q is not a date or RFC 3339 time", a.AssessedAt)
 	}
 	return ""
 }
@@ -539,6 +593,14 @@ func newImportPlan(cmd *cobra.Command, s *store.Store, opts importOptions, recor
 	for _, r := range records {
 		if r.obs != nil {
 			p.importObservation(r.obs, r.path, r.line)
+			if p.errors > 0 {
+				return p, nil
+			}
+		}
+	}
+	for _, r := range records {
+		if r.assessment != nil {
+			p.importAssessment(r.assessment, r.path, r.line)
 			if p.errors > 0 {
 				return p, nil
 			}
@@ -1089,6 +1151,65 @@ func (p *plan) componentObservation(part *model.Record, c *ckrecord.Component) (
 	}
 	p.fingers[fingerprint] = true
 	return o, true
+}
+
+// importAssessment stores one assetcycle verdict as the inventory's own
+// assessment. The verdict fields need no translation; the assessed identity
+// is the shared component's identity plus the asset and service it belongs
+// to, which the shared component does not carry.
+func (p *plan) importAssessment(a *assessmentRow, path string, line int) {
+	component := p.s.Get(model.KindComponent, a.SubjectID)
+	if component == nil {
+		p.fail(path, line, "exists", "assessment subject %s is not a component in this inventory", a.SubjectID)
+		return
+	}
+	identity := identityFromComponent(a.Subject)
+	identity.AssetID, identity.ServiceID = component.AssetID, component.ServiceID
+	if err := identity.Validate(); err != nil {
+		p.fail(path, line, "records", "assessment subject %s has no identity: %v", a.SubjectID, err)
+		return
+	}
+	rec := &model.Record{
+		Kind: model.KindAssessment, SchemaVersion: model.SchemaVersion,
+		SubjectID: a.SubjectID, Assessed: &identity,
+		Outdated: a.Outdated, Unsupported: a.Unsupported, Action: a.Action,
+		Latest: a.Latest, Reasons: slices.Clone(a.Reasons), AssessedAt: a.AssessedAt,
+	}
+	if p.assessmentExists(rec) {
+		return
+	}
+	rec.ID = p.s.IDs().Next(model.KindAssessment)
+	if err := p.s.Add(rec); err != nil {
+		p.fail(path, line, "records", "assessment: %v", err)
+		return
+	}
+	p.changed[rec.ID] = true
+}
+
+// assessmentExists reports whether the same verdict about the same identity
+// at the same time is already stored, so importing a check run twice appends
+// nothing twice.
+func (p *plan) assessmentExists(rec *model.Record) bool {
+	for _, have := range p.s.Records() {
+		if have.Kind != model.KindAssessment {
+			continue
+		}
+		left, right := have.Clone(), rec.Clone()
+		left.ID, right.ID = "", ""
+		left.Rev, right.Rev = "", ""
+		lb, err := model.Encode(left)
+		if err != nil {
+			continue
+		}
+		rb, err := model.Encode(right)
+		if err != nil {
+			continue
+		}
+		if string(lb) == string(rb) {
+			return true
+		}
+	}
+	return false
 }
 
 // importObservation appends a scanner claim, attached to the component its

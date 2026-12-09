@@ -1,9 +1,10 @@
 # Importing scans and scope
 
 `inventory import` is how a scan enters a project inventory. It reads chainkit's
-shared `host`, `component`, `service` and `observation` records, and rpt's
-`scope` rows, from JSON Lines files or stdin. It never parses a scanner's XML:
-the scan tool (`nessie assets` and `nessie results`) already does that.
+shared `host`, `component`, `service` and `observation` records, rpt's
+`scope` rows, and `assetcycle-assessment` records, from JSON Lines files or
+stdin. It never parses a scanner's XML: the scan tool (`nessie assets` and
+`nessie results`) already does that.
 
 ```sh
 { nessie assets scan.nessus; nessie results scan.nessus; } \
@@ -31,6 +32,7 @@ hosts.
 | `component` | one OS, hardware or software component and one sighting of it |
 | `observation` | one scanner claim, attached to the product's component when one is found |
 | `scope` | seeds or joins an asset; the row stays on the asset as provenance |
+| `assetcycle-assessment` | one checker verdict stored as `inventory-assessment` about the component named by `subject_id` |
 | `problem` | passed through unchanged; an error stops the import |
 
 Records from two scanners, a rescan and an older scan are all evidence.
@@ -101,6 +103,20 @@ accepted six-kind model has no separate scope store, and `scope.csv` remains
 rpt's home for the agreement. Import therefore reports the range row as a
 warning and does not store it. Assets are not marked out of scope; that needs a
 scope store and is left for a later decision.
+
+## Assessments
+
+`assetcycle check` reads components and emits one `assetcycle-assessment`
+for each. Import stores each one as an `inventory-assessment`: the verdict
+members keep their names, and the assessed identity is the subject component
+plus the asset and service the inventory already knows. An assessment must
+name `subject_id`; a shared component that never came from this inventory
+cannot be attached and is refused.
+
+The same verdict about the same identity at the same `assessed_at` is
+imported once, so running `check` twice does not add a second assessment.
+The summary reads the newest assessment that still applies to the verified
+identity.
 
 ## Problems and atomicity
 

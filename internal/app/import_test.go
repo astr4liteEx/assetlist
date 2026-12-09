@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -555,5 +556,106 @@ func TestImportUsageAndInputErrors(t *testing.T) {
 	if got := runInvoke(t, inventory, "import", mixed); got.code != 1 ||
 		!strings.Contains(got.stderr, "one scanner at a time") {
 		t.Fatalf("mixed scanners = %d, %q", got.code, got.stderr)
+	}
+}
+
+type assessmentView struct {
+	Kind        string   `json:"kind"`
+	ID          string   `json:"id"`
+	SubjectID   string   `json:"subject_id"`
+	Outdated    string   `json:"outdated"`
+	Unsupported string   `json:"unsupported"`
+	Action      string   `json:"action"`
+	Latest      string   `json:"latest"`
+	Reasons     []string `json:"reasons"`
+	AssessedAt  string   `json:"assessed_at"`
+	Assessed    identity `json:"assessed"`
+}
+
+// TestImportAssetcycleAssessment maps the checker's own kind onto the
+// inventory's assessment kind, keeping the judged identity and attaching it
+// to the inventory component named by subject_id.
+func TestImportAssetcycleAssessment(t *testing.T) {
+	inventory := newInventory(t)
+	mustImportFixture(t, inventory, "scan-newer")
+
+	got := mustImportFixture(t, inventory, "assessment")
+	var stored assessmentView
+	for _, line := range strings.Split(strings.TrimSpace(got.stdout), "\n") {
+		var head struct {
+			Kind string `json:"kind"`
+		}
+		if err := json.Unmarshal([]byte(line), &head); err != nil {
+			t.Fatalf("output line is not a record: %v\n%s", err, line)
+		}
+		if head.Kind == "inventory-assessment" {
+			if err := json.Unmarshal([]byte(line), &stored); err != nil {
+				t.Fatalf("assessment does not decode: %v\n%s", err, line)
+			}
+		}
+	}
+	if stored.Kind != "inventory-assessment" || stored.ID != "AS-001" || stored.SubjectID != "C-002" {
+		t.Fatalf("assessment = %#v", stored)
+	}
+	if stored.Outdated != "yes" || stored.Unsupported != "no" || stored.Action != "update" ||
+		stored.Latest != "8.5.64" || len(stored.Reasons) != 1 || stored.AssessedAt != "2026-02-11T09:00:00Z" {
+		t.Fatalf("verdict was not translated: %#v", stored)
+	}
+	if stored.Assessed.AssetID != "A-001" || stored.Assessed.Product != "Apache Tomcat" ||
+		stored.Assessed.Version != "8.5.63" || stored.Assessed.Path != "/opt/tomcat" ||
+		stored.Assessed.Port != 8080 || stored.Assessed.Protocol != "tcp" {
+		t.Fatalf("assessed identity = %#v", stored.Assessed)
+	}
+
+	before, err := os.ReadFile(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustImportFixture(t, inventory, "assessment")
+	after, err := os.ReadFile(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("importing the same assessment twice changed the inventory")
+	}
+	if got := kindRecords(t, inventory, "inventory-assessment"); len(got) != 1 {
+		t.Fatalf("assessments = %d, want one after a repeat import", len(got))
+	}
+}
+
+// TestImportAssessmentNeedsAnInventoryComponent refuses an assessment that
+// cannot be attached; nothing is written.
+func TestImportAssessmentNeedsAnInventoryComponent(t *testing.T) {
+	inventory := newInventory(t)
+	bad := filepath.Join(t.TempDir(), "bad-assessment.jsonl")
+	data := `{"kind":"assetcycle-assessment","schema_version":1,"subject_id":"C-999","subject":{"kind":"component","schema_version":1,"type":"software","product":"Invented Tool","version":"1"},"outdated":"no","unsupported":"no","action":"none","reasons":[],"assessed_at":"2026-02-11T09:00:00Z"}` + "\n"
+	if err := os.WriteFile(bad, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := runInvoke(t, inventory, "import", bad)
+	if got.code != 1 || !strings.Contains(got.stderr, "not a component in this inventory") {
+		t.Fatalf("unknown subject = %d, %q", got.code, got.stderr)
+	}
+	after, err := os.ReadFile(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("a refused assessment changed the inventory")
+	}
+
+	noID := filepath.Join(t.TempDir(), "no-subject.jsonl")
+	data = `{"kind":"assetcycle-assessment","schema_version":1,"subject":{"kind":"component","schema_version":1,"type":"software","product":"Invented Tool","version":"1"},"outdated":"no","unsupported":"no","action":"none","reasons":[],"assessed_at":"2026-02-11T09:00:00Z"}` + "\n"
+	if err := os.WriteFile(noID, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got = runInvoke(t, inventory, "import", noID)
+	if got.code != 1 || !strings.Contains(got.stderr, "no subject_id") {
+		t.Fatalf("no subject ID = %d, %q", got.code, got.stderr)
 	}
 }
