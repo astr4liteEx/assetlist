@@ -86,6 +86,14 @@ func (a *App) footerText() string {
 		} else {
 			notice = a.theme.Paint(shared.TokenOK, a.notice)
 		}
+	case a.view == ViewReport && a.data.SummaryErr != "":
+		notice = a.theme.Error("summary: " + term.CleanLine(a.data.SummaryErr))
+	case a.view == ViewReport && len(a.data.SummaryWarnings) > 0:
+		warnings := make([]string, 0, len(a.data.SummaryWarnings))
+		for _, warning := range a.data.SummaryWarnings {
+			warnings = append(warnings, term.CleanLine(warning))
+		}
+		notice = a.theme.Paint(shared.TokenWarn, strings.Join(warnings, " · "))
 	}
 	hint := ""
 	switch {
@@ -105,7 +113,7 @@ func (a *App) footerText() string {
 		case ViewAssets:
 			context = "m merge · S split · n add · e note · "
 		case ViewReport:
-			context = "summary rows arrive in step 8.1 · e note · "
+			context = "read-only report rows · "
 		}
 		hint = context + "f filter · ctrl-f clear · ctrl-r refresh · y/Y copy · ? keys · q quit"
 	}
@@ -168,7 +176,12 @@ func (a *App) listPanel(width, height int) string {
 	case ViewComponents:
 		empty = "No components yet. Press n to add one by hand, or import a scan."
 	case ViewReport:
-		empty = "No verified components to report yet."
+		switch {
+		case a.data.SummaryErr != "":
+			empty = "The report could not be built. See the message below, then ctrl-r."
+		case len(a.data.Summaries) == 0:
+			empty = "No verified report rows yet. Verify components and assess them first."
+		}
 	}
 	if a.loadErr != "" {
 		empty = "The inventory could not be read. Fix the problem above, then ctrl-r."
@@ -209,6 +222,8 @@ func (a *App) detailLines() []string {
 		return flattenLines(a.componentLines(value))
 	case *Asset:
 		return flattenLines(a.assetLines(value))
+	case *SummaryRow:
+		return flattenLines(a.summaryLines(value))
 	}
 	return []string{a.theme.Faint("This row has no detail.")}
 }
@@ -316,9 +331,6 @@ func (a *App) observationLines(o *Observation) []string {
 func (a *App) componentLines(c *Component) []string {
 	var out []string
 	out = append(out, a.heading(c.Title()))
-	if a.view == ViewReport {
-		out = append(out, a.theme.Paint(shared.TokenWarn, "The report summary row is not available until step 8.1; this is the verified component."))
-	}
 	out = append(out, a.field("ID", c.ID), a.field("Type", c.Type), a.field("Place", a.data.ComponentPlace(c)))
 	if c.Notes != "" {
 		out = append(out, a.field("Notes", c.Notes))
@@ -389,6 +401,152 @@ func (a *App) componentLines(c *Component) []string {
 			out = append(out, "")
 		}
 		out = append(out, a.observationLines(o)...)
+	}
+	return out
+}
+
+// summaryLines is one report row: the six table columns first, then the
+// verdict and the provenance needed to check it. It never changes anything.
+func (a *App) summaryLines(row *SummaryRow) []string {
+	clean := term.CleanLine
+	var out []string
+	out = append(out, a.heading(clean(row.Title())))
+	if a.data.SummaryErr != "" {
+		out = append(out, a.theme.Paint(shared.TokenErr, "The last summary command did not finish; these rows may be incomplete."))
+		out = append(out, a.theme.Faint(term.CleanBlock(a.data.SummaryErr)))
+	}
+	for _, warning := range a.data.SummaryWarnings {
+		out = append(out, a.theme.Paint(shared.TokenWarn, clean(warning)))
+	}
+
+	out = append(out, a.section("Report columns"))
+	out = append(out,
+		a.field("Software", clean(row.Product)),
+		a.field("Version", clean(row.Version)),
+		a.field("CVEs", clean(row.CVEsText())),
+		a.field("Unsupported", clean(valueOr(row.Unsupported, "unknown"))),
+		a.field("EoL Date", clean(valueOr(row.EOL(), "unknown"))),
+		a.field("Affected assets", fmt.Sprintf("%d", row.AssetCount())),
+	)
+	if len(row.Targets) == 0 {
+		out = append(out, a.theme.Faint("No targets are recorded on this row."))
+	}
+	for _, target := range row.Targets {
+		place := clean(target.Title())
+		if target.AssetID != "" || target.ID != "" {
+			place += "  " + clean(strings.TrimSpace(target.AssetID+"/"+target.ID))
+		}
+		out = append(out, "  "+place)
+	}
+
+	out = append(out, a.section("Verdict"))
+	out = append(out,
+		a.field("Finding", clean(row.Finding)),
+		a.field("Latest", clean(row.Latest)),
+		a.field("Outdated", clean(row.Outdated)),
+		a.field("Action", clean(row.Action)),
+		a.field("Assessment", clean(valueOr(row.AssessmentStatus, "unknown"))),
+	)
+	if row.Stale || row.AssessmentStatus == "stale" {
+		out = append(out, a.theme.Paint(shared.TokenWarn, "The assessment is out of date; the row is marked stale."))
+	}
+	if row.NotSeen {
+		out = append(out, a.theme.Paint(shared.TokenWarn, "A later complete scan did not see this component."))
+	}
+	if row.Changed {
+		out = append(out, a.theme.Paint(shared.TokenWarn, "The verified identity changed after the assessment."))
+	}
+	if len(row.Reasons) > 0 {
+		out = append(out, a.field("Reasons", clean(strings.Join(row.Reasons, ", "))))
+	}
+
+	cves := row.CVEs
+	out = append(out, a.section("CVEs"))
+	if cves.Error != "" {
+		out = append(out, a.field("Error", clean(cves.Error)))
+	}
+	out = append(out,
+		a.field("Status", clean(cves.Status)),
+		a.field("Checked", clean(cves.CheckedAt)),
+		a.field("CPE", clean(cves.CPE)),
+		a.field("Fixed in", clean(cves.FixedVersion)),
+	)
+	if len(cves.KnownExploited) > 0 {
+		out = append(out, a.field("Known exploited", clean(strings.Join(cves.KnownExploited, ", "))))
+	}
+	for _, cve := range cves.Top {
+		line := clean(cve.ID)
+		if cve.Severity != "" {
+			line = a.theme.SeverityWord(cve.Severity, SeverityRank(cve.Severity)) + "  " + line
+		}
+		if cve.Name != "" {
+			line += "  " + clean(cve.Name)
+		}
+		if cve.CVSS > 0 {
+			line += fmt.Sprintf("  %.1f", cve.CVSS)
+		}
+		if cve.KnownExploited {
+			line += "  known exploited"
+		}
+		if cve.PublicExploit {
+			line += "  public exploit"
+		}
+		out = append(out, line)
+	}
+
+	out = append(out, a.section("Decision"))
+	state := valueOr(row.Verification.State, "verified")
+	out = append(out, a.field("State", a.theme.StateWord(state)))
+	for _, decision := range row.Verification.Decisions {
+		line := clean(decision.ComponentID)
+		if decision.At != "" {
+			line += "  " + clean(decision.At)
+		}
+		if decision.Note != "" {
+			line += "  " + clean(decision.Note)
+		}
+		out = append(out, "  "+line)
+	}
+
+	if len(row.Conflicts) > 0 {
+		out = append(out, a.section("Sources disagree"))
+		for _, conflict := range row.Conflicts {
+			out = append(out, a.theme.Paint(shared.TokenWarn, clean(conflict.Member)))
+			for _, s := range conflict.Sightings {
+				out = append(out, fmt.Sprintf("  %v  %s  %s  %s", s.Value, clean(s.Source), clean(s.Seen), clean(s.ObservationID)))
+			}
+		}
+	}
+
+	provenance := row.Provenance
+	out = append(out, a.section("Provenance"))
+	if len(provenance.Components) == 0 {
+		out = append(out, a.theme.Faint("No component provenance is recorded."))
+	} else {
+		out = append(out, a.field("Components", clean(strings.Join(provenance.Components, ", "))))
+	}
+	for _, assessment := range provenance.Assessments {
+		line := clean(assessment.ID)
+		if assessment.ComponentID != "" {
+			line += "  " + clean(assessment.ComponentID)
+		}
+		if assessment.Status != "" {
+			line += "  " + clean(assessment.Status)
+		}
+		if assessment.AssessedAt != "" {
+			line += "  " + clean(assessment.AssessedAt)
+		}
+		out = append(out, "  "+line)
+	}
+	for _, source := range provenance.Sources {
+		line := clean(source.Type)
+		if source.ScanID != "" {
+			line += "/" + clean(source.ScanID)
+		}
+		if source.Seen != "" {
+			line += "  " + clean(source.Seen)
+		}
+		out = append(out, "  "+line)
 	}
 	return out
 }

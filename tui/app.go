@@ -78,14 +78,14 @@ func Catalog() shared.Catalog {
 		shared.Definition{Action: ActionVerify, Summary: "Verify the selected components", Scope: shared.PanelsScope(PanelTodo, PanelComponents), Defaults: []string{"v"}, Works: true},
 		shared.Definition{Action: ActionSetVersion, Summary: "Correct the version and verify", Scope: shared.PanelsScope(PanelTodo, PanelComponents), Defaults: []string{"s"}, Works: true},
 		shared.Definition{Action: ActionReject, Summary: "Reject the selected components", Scope: shared.PanelsScope(PanelTodo, PanelComponents), Defaults: []string{"r"}, Works: true},
-		shared.Definition{Action: ActionAdd, Summary: "Add an asset or component by hand", Scope: shared.GlobalScope(), Defaults: []string{"n"}, Works: true},
+		shared.Definition{Action: ActionAdd, Summary: "Add an asset or component by hand", Scope: shared.PanelsScope(PanelTodo, PanelAssets, PanelComponents), Defaults: []string{"n"}, Works: true},
 		shared.Definition{Action: ActionMerge, Summary: "Merge the selected asset into another", Scope: shared.PanelsScope(PanelAssets), Defaults: []string{"m"}, Works: true},
 		shared.Definition{Action: ActionSplit, Summary: "Split components from the selected asset", Scope: shared.PanelsScope(PanelAssets), Defaults: []string{"S"}, Works: true},
 		shared.Definition{Action: ActionRefresh, Summary: "Read the inventory again", Scope: shared.GlobalScope(), Defaults: []string{"ctrl-r"}, Works: true},
 		shared.Definition{Action: ActionFilter, Summary: "Filter this view", Scope: shared.ListScope(), Defaults: []string{"f"}, Works: true},
 		shared.Definition{Action: ActionClearFilter, Summary: "Clear this view's filter", Scope: shared.GlobalScope(), Defaults: []string{"ctrl-f"}, Works: true},
 		shared.Definition{Action: ActionToggleSelect, Summary: "Select or deselect the row", Scope: shared.PanelsScope(PanelTodo, PanelComponents), Defaults: []string{"space"}, Works: true},
-		shared.Definition{Action: ActionNote, Summary: "Add or edit the selected record's note", Scope: shared.PanelsScope(PanelTodo, PanelAssets, PanelComponents, PanelReport), Defaults: []string{"e"}, Works: true},
+		shared.Definition{Action: ActionNote, Summary: "Add or edit the selected record's note", Scope: shared.PanelsScope(PanelTodo, PanelAssets, PanelComponents), Defaults: []string{"e"}, Works: true},
 	)
 }
 
@@ -285,7 +285,9 @@ func load(client Runner, ctx context.Context) (Data, []string, error) {
 	return loadWith(client, ctx)
 }
 
-// loadWith runs the four public read commands through any Runner.
+// loadWith runs the public read commands through any Runner. The report rows
+// come last and their failure is kept apart: a missing or refused summary must
+// not stop the other views from loading.
 func loadWith(client Runner, ctx context.Context) (Data, []string, error) {
 	var data Data
 	var warnings []string
@@ -310,7 +312,26 @@ func loadWith(client Runner, ctx context.Context) (Data, []string, error) {
 		}
 	}
 	data.Index()
+	loadSummary(client, ctx, &data)
 	return data, warnings, nil
+}
+
+// loadSummary runs the report's own read command. It keeps decoded rows even
+// when the command exits 1 after printing a refusal, and records the failure
+// and warnings on the data instead of failing the whole load. They are shown
+// only in the Report view, so the other views keep their old notices.
+func loadSummary(client Runner, ctx context.Context, data *Data) {
+	result := client.Run(ctx, []string{"summary"})
+	warnings, err := decodeLines(result.Stdout, &data.Summaries)
+	data.SummaryWarnings = append(data.SummaryWarnings, warnings...)
+	switch {
+	case err != nil && result.Message() != "":
+		data.SummaryErr = err.Error() + "; " + result.Message()
+	case err != nil:
+		data.SummaryErr = err.Error()
+	case !result.OK():
+		data.SummaryErr = result.Message()
+	}
 }
 
 func (a *App) applyLoaded(msg loadedMsg) tea.Cmd {
@@ -611,7 +632,7 @@ func (a *App) back() {
 
 func (a *App) toggleSelect() {
 	if a.view == ViewReport {
-		a.setNotice("report rows cannot be selected; their summary is not available yet", true)
+		a.setNotice("report rows are read-only; select components in another view", true)
 		return
 	}
 	_, item, ok := a.state().list.Selected()
@@ -726,6 +747,10 @@ func (a *App) noteForm() {
 }
 
 func (a *App) openAddChoice() {
+	if a.view == ViewReport {
+		a.setNotice("report rows are read-only; switch views to add by hand", true)
+		return
+	}
 	f := shared.NewForm([]shared.Field{{
 		Name: "KIND", Label: "Add", Kind: shared.FieldChoice,
 		Options: []string{"asset", "component"}, Default: "asset", Required: true,
@@ -1104,25 +1129,62 @@ func (a *App) items(v View) []shared.Item {
 			}
 		}
 	case ViewReport:
-		var cs []*Component
-		for _, c := range a.data.Components {
-			if c.State() == "verified" {
-				cs = append(cs, c)
-			}
-		}
-		sort.SliceStable(cs, func(i, j int) bool { return cs[i].ID < cs[j].ID })
-		for _, c := range cs {
-			item := a.componentItem(v, c)
-			item.Title = ""
-			item.State = "not-yet-available"
-			item.Severity, item.SeverityRank = "", -1
-			item.Meta = c.Title() + " · summary rows arrive in inventory summary (step 8.1)"
-			if Filter(st.filter, item.ID, item.Title, item.Meta, item.State) {
+		// The command's order is contractual (finding, product, version,
+		// ID); the list keeps it rather than sorting again.
+		for _, row := range a.data.Summaries {
+			item := a.summaryItem(row)
+			if Filter(st.filter, item.ID, item.Title, item.Meta, item.State,
+				row.Finding, row.Product, row.Version, row.Unsupported, row.EOL(),
+				targetSearch(row)) {
 				items = append(items, item)
 			}
 		}
 	}
 	return items
+}
+
+// summaryItem draws one report row without deriving any of its columns.
+func (a *App) summaryItem(row *SummaryRow) shared.Item {
+	meta := []string{
+		"CVEs " + row.CVEsText(),
+		"unsupported " + valueOr(row.Unsupported, "unknown"),
+		"EoL " + valueOr(row.EOL(), "unknown"),
+	}
+	if n := row.AssetCount(); n == 1 {
+		meta = append(meta, "1 asset")
+	} else {
+		meta = append(meta, fmt.Sprintf("%d assets", n))
+	}
+	severity, rank := row.CVEs.WorstSeverity, -1
+	if severity != "" {
+		rank = SeverityRank(severity)
+		severity = strings.ToLower(severity)
+	}
+	state := ""
+	if row.Verification.State != "" && row.Verification.State != "verified" {
+		state = row.Verification.State
+	}
+	return shared.Item{
+		ID: row.ID, Title: row.Title(), Meta: strings.Join(meta, " · "),
+		Severity: severity, SeverityRank: rank, State: state, Data: row,
+	}
+}
+
+// targetSearch is the report row's searchable target text.
+func targetSearch(row *SummaryRow) string {
+	var parts []string
+	for _, t := range row.Targets {
+		parts = append(parts, t.AssetID, t.ID, t.Hostname, t.Title())
+		parts = append(parts, t.IPs...)
+	}
+	return strings.Join(parts, " ")
+}
+
+func valueOr(value, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return value
 }
 
 func sortComponents(data Data, cs []*Component, bySeverity bool) {

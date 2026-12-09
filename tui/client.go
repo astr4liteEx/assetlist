@@ -114,30 +114,7 @@ func asExitError(err error, target **exec.ExitError) bool {
 // command; a failure names the command and leaves the caller's old data in
 // place. A problem record printed alongside good output becomes a warning.
 func (c Client) Load(ctx context.Context) (Data, []string, error) {
-	var data Data
-	var warnings []string
-	steps := []struct {
-		args []string
-		into any
-	}{
-		{[]string{"component", "get"}, &data.Components},
-		{[]string{"asset", "get"}, &data.Assets},
-		{[]string{"list", "--kind", "inventory-service"}, &data.Services},
-		{[]string{"list", "--kind", "inventory-observation"}, &data.Observations},
-	}
-	for _, step := range steps {
-		result := c.Run(ctx, step.args)
-		if !result.OK() {
-			return data, warnings, fmt.Errorf("%s: %s", strings.Join(step.args, " "), result.Message())
-		}
-		more, err := decodeLines(result.Stdout, step.into)
-		warnings = append(warnings, more...)
-		if err != nil {
-			return data, warnings, fmt.Errorf("%s: %v", strings.Join(step.args, " "), err)
-		}
-	}
-	data.Index()
-	return data, warnings, nil
+	return loadWith(c, ctx)
 }
 
 // decodeLines reads one JSON object per line into into, a pointer to a slice.
@@ -216,6 +193,15 @@ func appendLine(into any, raw []byte) error {
 		}
 		if item.Kind != "inventory-observation" {
 			return fmt.Errorf("%q is not an inventory-observation", item.Kind)
+		}
+		*target = append(*target, &item)
+	case *[]*SummaryRow:
+		var item SummaryRow
+		if err := json.Unmarshal(raw, &item); err != nil {
+			return err
+		}
+		if item.Kind != "inventory-summary" {
+			return fmt.Errorf("%q is not an inventory-summary", item.Kind)
 		}
 		*target = append(*target, &item)
 	default:

@@ -5,8 +5,9 @@ The inventory's terminal interface. It is a separate Go module
 `chainkit/tui`, while the `inventory` command stays small.
 
 It reads only through the inventory's public commands (`component get`,
-`asset get`, `list --kind ...`) and changes the file only by running its
-commands (`component verify|reject|add`, `asset add|merge|split`). A change
+`asset get`, `list --kind ...`, `summary`) and changes the file only by
+running its commands (`component verify|reject|add`, `asset add|merge|split`).
+A change
 names the record revision it read with `--if-rev`, so a record edited in
 another terminal is not decided by mistake. It never opens the inventory
 file.
@@ -38,13 +39,22 @@ defaults to `$INVENTORY_BIN` or `inventory` on `PATH`). Colour follows
 | To do | `1` | components the command's review says need a person |
 | Assets | `2` | assets, with their components and services on the right |
 | Components | `3` | every component with its computed identity and state |
-| Report | `4` | verified components; `inventory summary` now supplies the rows, but this view still says they are not wired in |
+| Report | `4` | the verified `inventory-summary` rows: software, version, CVEs, unsupported, EoL date and affected assets |
 
 The right side always follows the selected row. `enter` expands it, `esc`
 leaves it. `tab` moves between the list and the detail. `j`/`k`, arrows, `g`
 and `G` move; the detail scrolls when it has focus. `/` opens the command
 palette, `?` lists every key, `y` copies the detail and `Y` the row's ID via
 OSC 52, and `q` quits.
+
+Report rows are read-only: they come from `inventory summary` with its
+verified-only default, and the view never selects components, edits a note,
+adds by hand or changes a decision. The six columns are drawn in full on the
+right; the list
+shows the product, version, worst CVE severity, unsupported answer, EoL date
+and asset count, and `f` searches all of them, including hostnames. `ctrl-r`
+runs the reads again. A failed summary is shown in the view and keeps the
+other three views usable.
 
 | Key | Action |
 | --- | --- |
@@ -74,8 +84,10 @@ go test ./...
 
 The tests are headless: a fake runner records the exact commands, and
 `testdata/*.golden` pin the four views and the form, inspect and error
-states. No test needs a terminal or tmux; step 9.3 owns the terminal
-captures.
+states. `testdata/summary.jsonl` is the report rows the fake runner returns;
+the tests cover the six columns, filtering, an empty and a large report, a
+refused or malformed summary, refresh and read-only actions. No test needs a
+terminal or tmux; step 9.3 owns the terminal captures.
 
 The module needs the two local replaces `../../chainkit` and
 `../../chainkit/tui` because both are being rebuilt beside it.
@@ -84,11 +96,13 @@ The module needs the two local replaces `../../chainkit` and
 
 `scripts/capture_tmux.py` drives the interface in a private tmux server with
 the hand-written [testdata/store.jsonl](testdata/store.jsonl) copied to a
-temporary 0600 inventory. It builds both commands in a temporary directory,
+temporary 0600 inventory. The fixture carries two assessments, so the Report
+capture is the real `inventory summary` output rather than a placeholder. It
+builds both commands in a temporary directory,
 loads every view, opens the inspect, filter, help, palette and verify states,
 checks the missing-inventory error, and writes plain text screenshots to
-[docs/captures/](docs/captures/). It fails if the fixture changes, if an
-overlay cannot be left, if the session survives, or if a process remains:
+[docs/captures/](docs/captures/). It fails if either fixture changes, if an
+overlay cannot be left, if a session survives, or if a process remains:
 
 ```sh
 # from the inventory repository root

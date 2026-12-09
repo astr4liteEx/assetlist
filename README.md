@@ -143,9 +143,9 @@ keys:
 PATH=../bin:$PATH inventory tui
 ```
 
-Its Report view still lists verified components with a clear not-available
-state; `inventory summary` now exists, but the TUI has not yet read it. Plain
-text captures of the four views and the main key states, made by
+Its Report view reads `inventory summary` with the verified-only default and
+draws the six table columns; it is read-only and refreshes with `ctrl-r`.
+Plain text captures of the four views and the main key states, made by
 [tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
 [tui/docs/captures/](tui/docs/captures/).
 
@@ -167,7 +167,8 @@ text captures of the four views and the main key states, made by
 - Step 9.2: `inventory/tui`, a separate Go module with To do, Assets,
   Components and Report views. It reads and changes data only through the
   commands; verification and rejection name the record revision they read.
-  Report rows still say they wait for the summary rows to be wired in.
+  Report reads the verified `inventory-summary` rows and shows the six
+  columns, staying read-only and warning when a summary cannot be built.
 - Step 8.1: `inventory summary`, the stable `inventory-summary` rows with the
   six report columns, provenance and the verified-only default. The schema is
   published in `schema/`; the fixtures cover verified rows, unverified

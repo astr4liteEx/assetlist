@@ -82,7 +82,8 @@ func describeTo(w io.Writer) error {
 			`"inventory-asset":{"min":1,"max":1},` +
 			`"inventory-component":{"min":1,"max":1},` +
 			`"inventory-service":{"min":1,"max":1},` +
-			`"inventory-observation":{"min":1,"max":1}}}`),
+			`"inventory-observation":{"min":1,"max":1},` +
+			`"inventory-summary":{"min":1,"max":1}}}`),
 	}
 	return record.Emit(w, d)
 }

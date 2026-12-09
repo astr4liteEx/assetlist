@@ -222,6 +222,181 @@ func SeverityRank(level string) int {
 	return -1
 }
 
+// SummaryCVEs is the CVEs column of one report row.
+type SummaryCVEs struct {
+	CheckedAt      string       `json:"checked_at,omitempty"`
+	CPE            string       `json:"cpe,omitempty"`
+	Status         string       `json:"status,omitempty"`
+	Seen           string       `json:"seen,omitempty"`
+	Total          int          `json:"total"`
+	Undetermined   int          `json:"undetermined,omitempty"`
+	WorstSeverity  string       `json:"worst_severity,omitempty"`
+	KnownExploited []string     `json:"known_exploited,omitempty"`
+	FixedVersion   string       `json:"fixed_version,omitempty"`
+	Top            []SummaryCVE `json:"top,omitempty"`
+	Error          string       `json:"error,omitempty"`
+}
+
+// SummaryCVE is one CVE listed in a report row.
+type SummaryCVE struct {
+	ID             string  `json:"id"`
+	Name           string  `json:"name,omitempty"`
+	Severity       string  `json:"severity,omitempty"`
+	CVSS           float64 `json:"cvss,omitempty"`
+	KnownExploited bool    `json:"known_exploited,omitempty"`
+	PublicExploit  bool    `json:"public_exploit,omitempty"`
+}
+
+// SummarySupport is the support phase behind a report row's EoL date.
+type SummarySupport struct {
+	Phase        string `json:"phase,omitempty"`
+	Ends         string `json:"ends,omitempty"`
+	Extended     string `json:"extended,omitempty"`
+	ExtendedEnds string `json:"extended_ends,omitempty"`
+}
+
+// SummaryTarget is one verified component behind a report row.
+type SummaryTarget struct {
+	AssetID  string   `json:"asset_id"`
+	Hostname string   `json:"hostname,omitempty"`
+	IPs      []string `json:"ips,omitempty"`
+	ID       string   `json:"id"`
+}
+
+// SummaryDecision is one component's verification date and note.
+type SummaryDecision struct {
+	ComponentID string `json:"component_id"`
+	At          string `json:"at,omitempty"`
+	Note        string `json:"note,omitempty"`
+}
+
+// SummaryVerification is the report row's verification state and decisions.
+type SummaryVerification struct {
+	State     string            `json:"state"`
+	Decisions []SummaryDecision `json:"decisions,omitempty"`
+}
+
+// SummaryAssessment names an assessment behind a report row.
+type SummaryAssessment struct {
+	ID          string `json:"id"`
+	ComponentID string `json:"component_id"`
+	AssessedAt  string `json:"assessed_at,omitempty"`
+	Status      string `json:"status"`
+	Stale       bool   `json:"stale,omitempty"`
+}
+
+// SummarySource is one source type and scan behind a report row.
+type SummarySource struct {
+	Type   string `json:"type"`
+	ScanID string `json:"scan_id,omitempty"`
+	Seen   string `json:"seen,omitempty"`
+}
+
+// SummaryProvenance is what a reader needs to check a report row.
+type SummaryProvenance struct {
+	Components  []string            `json:"components"`
+	Assessments []SummaryAssessment `json:"assessments,omitempty"`
+	Sources     []SummarySource     `json:"sources,omitempty"`
+}
+
+// SummaryRow is one `inventory-summary` record: a row of the report table.
+// It is read from `inventory summary`, never derived in the interface.
+type SummaryRow struct {
+	Kind          string `json:"kind"`
+	SchemaVersion int    `json:"schema_version"`
+	ID            string `json:"id"`
+
+	Finding     string      `json:"finding"`
+	Product     string      `json:"product"`
+	Version     string      `json:"version"`
+	CVEs        SummaryCVEs `json:"cves"`
+	Unsupported string      `json:"unsupported"`
+	EOLDate     string      `json:"eol_date"`
+
+	Support          *SummarySupport `json:"support,omitempty"`
+	Latest           string          `json:"latest,omitempty"`
+	Outdated         string          `json:"outdated,omitempty"`
+	Action           string          `json:"action,omitempty"`
+	Stale            bool            `json:"stale,omitempty"`
+	AssessmentStatus string          `json:"assessment_status"`
+
+	Verified     bool                `json:"verified"`
+	Targets      []SummaryTarget     `json:"targets"`
+	Verification SummaryVerification `json:"verification"`
+	Provenance   SummaryProvenance   `json:"provenance"`
+
+	Conflicts []Conflict `json:"conflicts,omitempty"`
+	NotSeen   bool       `json:"not_seen,omitempty"`
+	Changed   bool       `json:"changed,omitempty"`
+	Reasons   []string   `json:"reasons,omitempty"`
+}
+
+// Title names a report row in a list.
+func (r *SummaryRow) Title() string {
+	name := strings.TrimSpace(r.Product)
+	if name == "" {
+		name = r.ID
+	}
+	if r.Version != "" {
+		name += " " + r.Version
+	}
+	return name
+}
+
+// EOL is the end-of-life date, falling back to the support phase's end.
+func (r *SummaryRow) EOL() string {
+	if r.EOLDate != "" {
+		return r.EOLDate
+	}
+	if r.Support != nil {
+		if r.Support.Ends != "" {
+			return r.Support.Ends
+		}
+		return r.Support.ExtendedEnds
+	}
+	return ""
+}
+
+// CVEsText is the CVEs column in one line.
+func (r *SummaryRow) CVEsText() string {
+	c := r.CVEs
+	text := fmt.Sprintf("%d", c.Total)
+	switch {
+	case c.Error != "" && c.Total == 0:
+		text = c.Error
+	case c.Total == 0:
+		text = "none"
+	}
+	if c.WorstSeverity != "" {
+		text += " · worst " + c.WorstSeverity
+	}
+	if c.Undetermined > 0 {
+		text += fmt.Sprintf(" · %d undetermined", c.Undetermined)
+	}
+	if c.FixedVersion != "" {
+		text += " · fixed in " + c.FixedVersion
+	}
+	if c.Error != "" && c.Total > 0 {
+		text += " · " + c.Error
+	}
+	return text
+}
+
+// AssetCount is how many verified components the row covers.
+func (r *SummaryRow) AssetCount() int { return len(r.Targets) }
+
+// TargetTitle names one affected component's place.
+func (t SummaryTarget) Title() string {
+	name := strings.TrimSpace(t.Hostname)
+	if name == "" {
+		name = t.AssetID
+	}
+	if len(t.IPs) > 0 {
+		name += " " + strings.Join(t.IPs, ", ")
+	}
+	return name
+}
+
 // Data is what the views show. It is rebuilt from the command's output on
 // every refresh, never edited in place.
 type Data struct {
@@ -229,6 +404,13 @@ type Data struct {
 	Assets       []*Asset
 	Services     []*Service
 	Observations []*Observation
+	Summaries    []*SummaryRow
+
+	// SummaryErr and SummaryWarnings are the report command's own problems.
+	// The base records stay usable, so the other views keep working while
+	// Report says what is missing.
+	SummaryErr      string
+	SummaryWarnings []string
 
 	assetByID       map[string]*Asset
 	serviceByID     map[string]*Service

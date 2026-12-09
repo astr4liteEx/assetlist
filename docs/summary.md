@@ -9,6 +9,10 @@ does not call `kb`, `vulnx`, `assetcycle` or any other command. It prints one
 inventory summary | kb match --type report-finding --emit table
 ```
 
+The TUI's Report view reads this command too, with the verified-only default,
+and shows each row's six columns read-only. It never passes
+`--include-unverified`; that preview stays a command-line option.
+
 ## The six columns
 
 Each record keeps the table's columns:
