@@ -8,6 +8,7 @@ import (
 	"encoding/json/jsontext"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,6 +67,13 @@ func main() {
 
 // describe answers the extension protocol's --describe with one JSON line.
 func describe() {
+	if err := describeTo(os.Stdout); err != nil {
+		fmt.Fprintf(os.Stderr, "inventory-tui: describe: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func describeTo(w io.Writer) error {
 	d := record.Description{
 		Summary: "Inspect and verify the inventory in a terminal",
 		Usage:   "inventory tui [--file path] [--theme name]",
@@ -76,10 +84,7 @@ func describe() {
 			`"inventory-service":{"min":1,"max":1},` +
 			`"inventory-observation":{"min":1,"max":1}}}`),
 	}
-	if err := record.Emit(os.Stdout, d); err != nil {
-		fmt.Fprintf(os.Stderr, "inventory-tui: describe: %v\n", err)
-		os.Exit(1)
-	}
+	return record.Emit(w, d)
 }
 
 func has(args []string, want string) bool {
