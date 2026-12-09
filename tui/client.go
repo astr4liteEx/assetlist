@@ -110,9 +110,10 @@ func asExitError(err error, target **exec.ExitError) bool {
 	return false
 }
 
-// Load reads every record the views need. Each part is a public inventory
-// command; a failure names the command and leaves the caller's old data in
-// place. A problem record printed alongside good output becomes a warning.
+// Load reads every record the views need through the public commands. A base
+// read failure names the command and leaves the caller's old data in place. A
+// problem record printed alongside good output becomes a warning. The report
+// read is different: its failure and warnings are kept on Data for Report.
 func (c Client) Load(ctx context.Context) (Data, []string, error) {
 	return loadWith(c, ctx)
 }
