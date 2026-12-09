@@ -396,10 +396,10 @@ type plan struct {
 	s       *store.Store
 	opts    importOptions
 	scan    *model.Record
-	scanNew bool
+	started string
+	ended   string
 	scanner string
 	keys    map[string]*model.Record
-	touched map[string]bool
 	changed map[string]bool
 	fingers map[string]bool
 	hosted  map[string]bool
@@ -409,7 +409,7 @@ type plan struct {
 func newImportPlan(cmd *cobra.Command, s *store.Store, opts importOptions, records []importRecord) (*plan, error) {
 	p := &plan{
 		cmd: cmd, s: s, opts: opts, scanner: opts.scanner,
-		keys: map[string]*model.Record{}, touched: map[string]bool{},
+		keys:    map[string]*model.Record{},
 		changed: map[string]bool{}, fingers: map[string]bool{}, hosted: map[string]bool{},
 	}
 	// One invocation is one scan: a stream that names two scanners is two
@@ -458,6 +458,7 @@ func newImportPlan(cmd *cobra.Command, s *store.Store, opts importOptions, recor
 				scanFile = "-"
 			}
 		}
+		p.started, p.ended = started, ended
 		p.scan = p.scanRecord(scanFile, started, ended)
 		if p.scan == nil {
 			return p, nil
@@ -531,13 +532,21 @@ func newImportPlan(cmd *cobra.Command, s *store.Store, opts importOptions, recor
 		}
 	}
 	if p.scan != nil {
-		hosts := len(p.hosted)
-		if hosts == 0 {
-			hosts = len(p.touched)
+		next := p.scan.Clone()
+		changed := false
+		// A scan first imported from results carries only its date. A later
+		// assets import for the same scan may fill in the host counts and the
+		// start and end times it knows; a complete value is never replaced.
+		if len(next.Started) <= len("2006-01-02") && len(p.started) > len("2006-01-02") {
+			next.Started, changed = p.started, true
 		}
-		if p.scanNew && hosts > 0 {
-			next := p.scan.Clone()
-			next.Hosts = hosts
+		if len(next.Ended) <= len("2006-01-02") && len(p.ended) > len("2006-01-02") {
+			next.Ended, changed = p.ended, true
+		}
+		if next.Hosts == 0 && len(p.hosted) > 0 {
+			next.Hosts, changed = len(p.hosted), true
+		}
+		if changed {
 			if err := p.s.Put(next); err != nil {
 				p.fail(p.scan.File, 0, "write", "%v", err)
 				return p, nil
@@ -689,7 +698,6 @@ func (p *plan) scanRecord(file, started, ended string) *model.Record {
 		return nil
 	}
 	p.changed[r.ID] = true
-	p.scanNew = true
 	return r
 }
 
@@ -823,7 +831,6 @@ func assetKey(key string) string { return strings.ToLower(strings.TrimSpace(key)
 
 func (p *plan) remember(a *model.Record) {
 	p.keys[assetKey(a.ID)] = a
-	p.touched[a.ID] = true
 	for _, key := range append(append([]string{a.Hostname}, a.Aliases...), a.IPs...) {
 		if key != "" {
 			p.keys[assetKey(key)] = a

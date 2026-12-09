@@ -266,6 +266,33 @@ func TestImportJoinsAssetsAndResultsForOneScan(t *testing.T) {
 	}
 }
 
+// TestImportResultsBeforeAssets checks that a scan first seen through results
+// is filled in, not duplicated, when its assets arrive later.
+func TestImportResultsBeforeAssets(t *testing.T) {
+	inventory := newInventory(t)
+	got := runInvoke(t, inventory, "import", "--scan", "scan.nessus", "--seen", "2026-02-10",
+		filepath.Join("..", "..", "testdata", "import", "claims-only.jsonl"))
+	if got.code != 0 {
+		t.Fatalf("claims import = %d, %q\n%s", got.code, got.stderr, got.stdout)
+	}
+	scan := kindRecords(t, inventory, "inventory-scan")[0]
+	if scan.Hosts != 0 || len(scan.Started) != len("2026-02-10") {
+		t.Fatalf("results-only scan = %#v", scan)
+	}
+	mustImportFixture(t, inventory, "scan-newer", "--scan", "scan.nessus")
+	scans := kindRecords(t, inventory, "inventory-scan")
+	if len(scans) != 1 {
+		t.Fatalf("assets made a second scan: %#v", scans)
+	}
+	if scans[0].Hosts != 1 || scans[0].Started != "2026-02-10T10:00:00Z" ||
+		scans[0].Ended != "2026-02-10T10:00:00Z" {
+		t.Fatalf("scan metadata was not filled in: %#v", scans[0])
+	}
+	if got := len(kindRecords(t, inventory, "inventory-observation")); got != 4 {
+		t.Fatalf("observations = %d, want the claim plus three asset sightings", got)
+	}
+}
+
 // TestImportOlderScanImportedLate checks that source dates, not arrival
 // order, decide the current value, and that both sightings survive.
 func TestImportOlderScanImportedLate(t *testing.T) {

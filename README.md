@@ -31,8 +31,8 @@ after another command changed it.
 ```sh
 inventory init
 rpt scope get | inventory import
-nessie assets scan.nessus | inventory import --scan scan.nessus
-nessie results scan.nessus | inventory import --scan scan.nessus
+{ nessie assets scan.nessus; nessie results scan.nessus; } \
+	| inventory import --scan scan.nessus
 inventory asset add --hostname web01.example.test --ip 192.0.2.10 --type server
 inventory asset get
 inventory asset set A-001 site headquarters

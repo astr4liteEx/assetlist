@@ -6,8 +6,8 @@ shared `host`, `component`, `service` and `observation` records, and rpt's
 the scan tool (`nessie assets` and `nessie results`) already does that.
 
 ```sh
-nessie assets scan.nessus | inventory import --scan scan.nessus
-nessie results scan.nessus | inventory import --scan scan.nessus
+{ nessie assets scan.nessus; nessie results scan.nessus; } \
+	| inventory import --scan scan.nessus
 rpt scope get | inventory import
 ```
 
@@ -17,7 +17,10 @@ stream that names two scanners is two scans and is refused, so a mistake
 cannot hide which source said what. `nessie assets` and `nessie results` for
 one scan may arrive in separate invocations: naming the same `--scan` and
 dating them the same joins the same scan record. A second scan of the same
-file on the same day needs a different name.
+file on the same day needs a different name. `nessie results` observations
+carry no `observed_at` of their own, so a results-only import needs `--seen`;
+import the assets and results together, as above, to take the date from the
+hosts.
 
 ## What the input means
 
@@ -41,8 +44,8 @@ changed the file.
 ## The scan's identity and coverage
 
 The scan record records the scanner, the file or name, the start and end taken
-from the first import's `observed_at`, the date it saw things, its coverage
-and its depth. Scanner, name, date, coverage and depth identify it; the start
+from `observed_at` when the records carry it, the date it saw things, its
+coverage and its depth. Scanner, name, date, coverage and depth identify it; the start
 and end times are evidence, so the assets and results of one scan join even
 when their timestamps differ by a little.
 
