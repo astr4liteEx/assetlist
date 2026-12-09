@@ -315,11 +315,14 @@ func assetCommand() *cobra.Command {
 func componentCommand() *cobra.Command {
 	noun := command("component", "Components: operating systems, hardware and software", "inventory component add --type software --asset A-001 --product Apache --version 1.2")
 	add := command("add", "Add a component by hand", "inventory component add --type software --asset A-001 --product Apache --version 1.2", record.RoleSink)
-	get := command("get [<id>...]", "Print components with their computed identity", "inventory component get", "inventory component get C-001")
+	get := command("get [<id>...]", "Print components with their computed identity", "inventory component get", "inventory component get --todo", "inventory component get C-001")
 	set := command("set <id> <member> <value>", "Correct one identity member", "inventory component set C-001 version 8.5.62", record.RoleSink)
 	unset := command("unset <id> <member>", "Clear one correction", "inventory component unset C-001 version", record.RoleSink)
-	noun.AddCommand(add, get, set, unset)
+	verify := verifyCommand()
+	reject := rejectCommand()
+	noun.AddCommand(add, get, set, unset, verify, reject)
 
+	add.Flags().String("from", "", "Add several by hand from a JSON Lines file")
 	add.Flags().String("type", "", "os, hardware or software")
 	add.Flags().String("asset", "", "The asset it belongs to")
 	add.Flags().String("service", "", "The service where it was found, when one applies")
@@ -349,6 +352,20 @@ func componentCommand() *cobra.Command {
 		}
 		if cmd.Flags().Changed("verified") && cmd.Flags().Changed("unverified") {
 			return cli.Usagef("--verified and --unverified cannot both be given")
+		}
+		if from := flag(cmd, "from"); from != "" {
+			for _, name := range []string{"type", "asset", "service", "path", "port", "protocol",
+				"manufacturer", "model", "product", "version", "edition", "build", "cpe",
+				"product-id", "release", "backported", "notes"} {
+				if cmd.Flags().Changed(name) {
+					return cli.Usagef("--from cannot be combined with --%s", name)
+				}
+			}
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			return addBulk(cmd, s, from)
 		}
 		identity := identityFromFlags(cmd)
 		if err := identity.Validate(); err != nil {
@@ -406,11 +423,13 @@ func componentCommand() *cobra.Command {
 		return finish(cmd, s, c)
 	}
 
+	get.Flags().Bool("todo", false, "Only components a person still has to look at")
 	get.RunE = func(cmd *cobra.Command, args []string) error {
 		s, err := open(cmd)
 		if err != nil {
 			return err
 		}
+		todo := boolFlag(cmd, "todo")
 		ids := args
 		if len(ids) == 0 {
 			for _, r := range s.Records() {
@@ -423,6 +442,9 @@ func componentCommand() *cobra.Command {
 			c := s.Get(model.KindComponent, id)
 			if c == nil {
 				return report(cmd, s.Path, 0, "exists", "there is no component %s", id)
+			}
+			if todo && !reviewOf(s, c).Todo {
+				continue
 			}
 			if err := printComponent(cmd, s, c); err != nil {
 				return err
@@ -511,6 +533,12 @@ type componentOutput struct {
 	*model.Record
 	Identity model.Identity `json:"identity"`
 	Review   model.Review   `json:"review"`
+}
+
+// reviewOf derives a component's to-do state from the store as it is now.
+func reviewOf(s *store.Store, c *model.Record) model.Review {
+	records := s.Records()
+	return model.ReviewComponent(c, model.Project(c, records), records, records, model.FindAssessment(c.ID, records))
 }
 
 func printComponent(cmd *cobra.Command, s *store.Store, c *model.Record) error {

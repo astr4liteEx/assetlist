@@ -5,4 +5,10 @@
 {"kind":"inventory-observation","schema_version":1,"id":"O-002","source":{"type":"nessus"},"seen":"2026-03-01","asset_id":"A-001","component_id":"C-001","identity":{"product":"Apache Tomcat","version":"2.0"}}
 {"kind":"inventory-observation","schema_version":1,"id":"O-003","source":{"type":"nessus"},"seen":"2026-01-01","asset_id":"A-001","component_id":"C-002","identity":{"product":"nginx","version":"1.0"}}
 {"kind":"inventory-observation","schema_version":1,"id":"O-004","source":{"type":"nessus"},"seen":"2026-03-01","asset_id":"A-001","component_id":"C-002","identity":{"product":"nginx","version":"1.0"}}
+{"kind":"inventory-component","schema_version":1,"id":"C-003","type":"software","asset_id":"A-001","verification":{"state":"unverified"}}
+{"kind":"inventory-component","schema_version":1,"id":"C-004","type":"software","asset_id":"A-001","verification":{"state":"rejected","at":"2026-02-01","note":"not this product","identity":{"asset_id":"A-001","product":"OpenSSH","version":"9.0"}}}
+{"kind":"inventory-component","schema_version":1,"id":"C-005","type":"software","asset_id":"A-001","verification":{"state":"verified","at":"2026-02-01","note":"checked","identity":{"asset_id":"A-001","product":"PostgreSQL","version":"15.0"}}}
+{"kind":"inventory-observation","schema_version":1,"id":"O-005","source":{"type":"nessus"},"seen":"2026-01-01","asset_id":"A-001","component_id":"C-003","identity":{"product":"Redis","version":"7.0"}}
+{"kind":"inventory-observation","schema_version":1,"id":"O-006","source":{"type":"nessus"},"seen":"2026-01-01","asset_id":"A-001","component_id":"C-004","identity":{"product":"OpenSSH","version":"9.0"}}
+{"kind":"inventory-observation","schema_version":1,"id":"O-007","source":{"type":"nessus"},"seen":"2026-01-01","asset_id":"A-001","component_id":"C-005","identity":{"product":"PostgreSQL","version":"15.0"}}
 {"kind":"inventory-assessment","schema_version":1,"id":"AS-001","subject_id":"C-001","assessed":{"asset_id":"A-001","product":"Apache Tomcat","version":"1.0"},"action":"upgrade","assessed_at":"2026-02-02T10:00:00Z"}

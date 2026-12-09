@@ -1,0 +1,2 @@
+{"type":"software","asset_id":"A-001","identity":{"product":"nginx","version":"1.24.0"}}
+{"type":"software","asset_id":"A-001","path":"/opt/tomcat","identity":{"product":"Apache Tomcat","version":"8.5.62"}}

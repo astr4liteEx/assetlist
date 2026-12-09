@@ -122,6 +122,27 @@ func TestFixturesMatchADRCaseTable(t *testing.T) {
 	if !review.Todo || !slices.Contains(review.Reasons, model.TodoSeenAgain) {
 		t.Errorf("rejected component seen again: %#v", review)
 	}
+
+	cases := []struct {
+		id     string
+		todo   bool
+		reason string
+	}{
+		{"C-003", true, model.TodoUnverified},
+		{"C-004", false, ""},
+		{"C-005", false, ""},
+	}
+	for _, c := range cases {
+		rec := verification.Get(model.KindComponent, c.id)
+		p := model.Project(rec, records)
+		review := model.ReviewComponent(rec, p, records, records, nil)
+		if review.Todo != c.todo {
+			t.Errorf("%s todo = %v, want %v: %#v", c.id, review.Todo, c.todo, review)
+		}
+		if c.reason != "" && !slices.Contains(review.Reasons, c.reason) {
+			t.Errorf("%s reasons = %v, want %s", c.id, review.Reasons, c.reason)
+		}
+	}
 }
 
 func TestLoadReportsEveryProblem(t *testing.T) {

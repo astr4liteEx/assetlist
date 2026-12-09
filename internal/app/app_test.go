@@ -46,20 +46,21 @@ type review struct {
 }
 
 type recordView struct {
-	Kind          string        `json:"kind"`
-	SchemaVersion int           `json:"schema_version"`
-	ID            string        `json:"id"`
-	Rev           string        `json:"rev"`
-	Hostname      string        `json:"hostname"`
-	Site          string        `json:"site"`
-	Type          string        `json:"type"`
-	AssetID       string        `json:"asset_id"`
-	ServiceID     string        `json:"service_id"`
-	Product       string        `json:"product"`
-	Version       string        `json:"version"`
-	Identity      *identity     `json:"identity"`
-	Verification  *verification `json:"verification"`
-	Review        *review       `json:"review"`
+	Kind          string         `json:"kind"`
+	SchemaVersion int            `json:"schema_version"`
+	ID            string         `json:"id"`
+	Rev           string         `json:"rev"`
+	Hostname      string         `json:"hostname"`
+	Site          string         `json:"site"`
+	Type          string         `json:"type"`
+	AssetID       string         `json:"asset_id"`
+	ServiceID     string         `json:"service_id"`
+	Product       string         `json:"product"`
+	Version       string         `json:"version"`
+	Overrides     map[string]any `json:"overrides"`
+	Identity      *identity      `json:"identity"`
+	Verification  *verification  `json:"verification"`
+	Review        *review        `json:"review"`
 	Source        *struct {
 		Type   string `json:"type"`
 		ScanID string `json:"scan_id"`
@@ -284,6 +285,161 @@ func TestListShowAndDescribe(t *testing.T) {
 	}
 	if version.Kind != "version" || version.SchemaVersions["inventory-component"] != 1 {
 		t.Fatalf("version = %#v", version)
+	}
+}
+
+func TestVerifyRejectAndTodo(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	mustRun(t, path, "init")
+	mustRun(t, path, "asset", "add", "--hostname", "web01.example.test", "--ip", "192.0.2.10")
+	mustRun(t, path, "component", "add", "--type", "software", "--asset", "A-001",
+		"--product", "nginx", "--version", "1.0", "--unverified")
+
+	got := runInvoke(t, path, "component", "get", "--todo")
+	if got.code != 0 || len(records(t, got.stdout)) != 1 {
+		t.Fatalf("unverified to-do = %d, %s", got.code, got.stdout)
+	}
+	got = runInvoke(t, path, "component", "verify", "C-001", "--note", "checked the version page")
+	if got.code != 0 {
+		t.Fatalf("verify = %d, %q", got.code, got.stderr)
+	}
+	rec := records(t, got.stdout)[0]
+	if rec.Verification == nil || rec.Verification.State != "verified" ||
+		rec.Verification.Note != "checked the version page" || rec.Verification.At == "" ||
+		rec.Verification.Identity == nil || rec.Verification.Identity.Version != "1.0" {
+		t.Fatalf("verification = %#v", rec.Verification)
+	}
+	if rec.Review == nil || rec.Review.Todo {
+		t.Fatalf("verified component is still to do: %#v", rec.Review)
+	}
+	got = runInvoke(t, path, "component", "get", "--todo")
+	if got.code != 0 || len(records(t, got.stdout)) != 0 {
+		t.Fatalf("verified component stays on the to-do list: %s", got.stdout)
+	}
+
+	got = runInvoke(t, path, "component", "verify", "C-001", "--version", "1.1", "--note", "corrected")
+	if got.code != 0 {
+		t.Fatalf("verify --version = %d, %q", got.code, got.stderr)
+	}
+	rec = records(t, got.stdout)[0]
+	if rec.Overrides["version"] != "1.1" || rec.Identity.Version != "1.1" ||
+		rec.Verification.Identity.Version != "1.1" {
+		t.Fatalf("verify --version = %#v, %#v", rec.Overrides, rec.Identity)
+	}
+	got = runInvoke(t, path, "component", "unset", "C-001", "version")
+	if got.code != 0 {
+		t.Fatalf("unset = %d, %q", got.code, got.stderr)
+	}
+	rec = records(t, got.stdout)[0]
+	if rec.Identity.Version != "1.0" || rec.Review == nil || !rec.Review.Todo ||
+		!strings.Contains(strings.Join(rec.Review.Reasons, ","), "verified identity changed") {
+		t.Fatalf("changed verified identity = %#v, %#v", rec.Identity, rec.Review)
+	}
+
+	got = runInvoke(t, path, "component", "reject", "C-001", "--note", "stale registry entry")
+	if got.code != 0 {
+		t.Fatalf("reject = %d, %q", got.code, got.stderr)
+	}
+	rec = records(t, got.stdout)[0]
+	if rec.Verification == nil || rec.Verification.State != "rejected" ||
+		rec.Verification.Note != "stale registry entry" || rec.Verification.Identity == nil {
+		t.Fatalf("rejection = %#v", rec.Verification)
+	}
+	if rec.Review == nil || rec.Review.Todo {
+		t.Fatalf("a rejection with no later sighting is to do: %#v", rec.Review)
+	}
+	got = runInvoke(t, path, "list", "--kind", "component")
+	if got.code != 0 || len(records(t, got.stdout)) != 1 {
+		t.Fatalf("rejection removed the component: %s", got.stdout)
+	}
+	got = runInvoke(t, path, "list", "--kind", "observation")
+	if got.code != 0 || len(records(t, got.stdout)) != 1 {
+		t.Fatalf("rejection changed the sightings: %s", got.stdout)
+	}
+
+	for _, command := range []string{"verify", "reject"} {
+		got = runInvoke(t, path, "component", command, "C-001")
+		if got.code != 2 || !strings.Contains(got.stderr, "needs --note") {
+			t.Fatalf("%s without a note = %d, %q", command, got.code, got.stderr)
+		}
+		got = runInvoke(t, path, "component", command, "C-999", "--note", "checked")
+		if got.code != 1 || !strings.Contains(got.stderr, "no component C-999") {
+			t.Fatalf("%s unknown = %d, %q", command, got.code, got.stderr)
+		}
+	}
+}
+
+func TestBulkAddFromFile(t *testing.T) {
+	fixture := filepath.Join("..", "..", "testdata", "bulk-components.jsonl")
+	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	mustRun(t, path, "init")
+	mustRun(t, path, "asset", "add", "--hostname", "web01.example.test")
+
+	got := runInvoke(t, path, "component", "add", "--from", fixture)
+	if got.code != 2 || !strings.Contains(got.stderr, "--verified or --unverified") {
+		t.Fatalf("bulk add without a terminal = %d, %q", got.code, got.stderr)
+	}
+	got = runInvoke(t, path, "component", "get")
+	if got.code != 0 || len(records(t, got.stdout)) != 0 {
+		t.Fatalf("a refused bulk addition wrote components: %s", got.stdout)
+	}
+
+	got = runInvoke(t, path, "component", "add", "--from", fixture, "--unverified")
+	if got.code != 0 {
+		t.Fatalf("bulk add = %d, %q", got.code, got.stderr)
+	}
+	added := records(t, got.stdout)
+	if len(added) != 2 || added[0].Verification.State != "unverified" || added[1].Verification.State != "unverified" {
+		t.Fatalf("bulk unverified = %#v", added)
+	}
+	got = runInvoke(t, path, "component", "get", "--todo")
+	if got.code != 0 || len(records(t, got.stdout)) != 2 {
+		t.Fatalf("bulk unverified to-do = %s", got.stdout)
+	}
+
+	verifiedPath := filepath.Join(t.TempDir(), "inventory.jsonl")
+	mustRun(t, verifiedPath, "init")
+	mustRun(t, verifiedPath, "asset", "add", "--hostname", "web01.example.test")
+	got = runInvoke(t, verifiedPath, "component", "add", "--from", fixture, "--verified")
+	if got.code != 0 {
+		t.Fatalf("bulk verified add = %d, %q", got.code, got.stderr)
+	}
+	added = records(t, got.stdout)
+	if len(added) != 2 {
+		t.Fatalf("bulk verified = %#v", added)
+	}
+	for _, rec := range added {
+		if rec.Verification.State != "verified" || rec.Review == nil || rec.Review.Todo {
+			t.Fatalf("bulk verified component = %#v", rec)
+		}
+	}
+	got = runInvoke(t, verifiedPath, "component", "get", "--todo")
+	if got.code != 0 || len(records(t, got.stdout)) != 0 {
+		t.Fatalf("bulk verified to-do = %s", got.stdout)
+	}
+}
+
+func TestAskBulk(t *testing.T) {
+	cases := []struct {
+		answer        string
+		verified, run bool
+	}{
+		{"y\n", true, true},
+		{"yes\n", true, true},
+		{"n\n", false, true},
+		{"no\n", false, true},
+		{"\n", false, true},
+		{"", false, false},
+	}
+	for _, c := range cases {
+		var out bytes.Buffer
+		verified, run := askBulk(3, strings.NewReader(c.answer), &out)
+		if verified != c.verified || run != c.run {
+			t.Errorf("askBulk(%q) = %v, %v; want %v, %v", c.answer, verified, run, c.verified, c.run)
+		}
+		if !strings.Contains(out.String(), "Add 3 items as verified?") {
+			t.Errorf("question = %q", out.String())
+		}
 	}
 }
 
