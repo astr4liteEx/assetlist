@@ -8,7 +8,7 @@
   data. Fixtures must be hand-written and use documentation addresses.
 - The inventory manager is the only writer of its project inventory. Other
   tools use its public commands and records; `assetcycle` never opens the file.
-- Run `scripts/check.sh` before finishing, once it exists. Tests use
-  hand-written fixtures, never a real scan.
+- Run `scripts/check.sh` before finishing. Tests use hand-written fixtures,
+  never a real scan.
 - Hardware models may contain asset identifiers: require explicit review
   before a model is sent to a knowledge source.

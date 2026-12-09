@@ -1,0 +1,114 @@
+#!/bin/sh
+# check.sh is what CI runs. Step 6.1 has no code, so this checks the public
+# boundary and documentation only; Go checks appear when a Go module does.
+set -eu
+cd "$(dirname "$0")/.."
+
+fail() {
+	printf 'FAIL: %s\n' "$*" >&2
+	exit 1
+}
+
+echo "== repository boundary"
+# The inventory is client data. No inventory, credentials or build output may
+# be tracked in this public repository.
+if tracked_ignored=$(git ls-files -ci --exclude-standard) && [ -n "$tracked_ignored" ]; then
+	printf '%s\n' "$tracked_ignored" >&2
+	fail "ignored files are tracked"
+fi
+
+private='(^|/)(inventory\.jsonl|[^/]*\.inventory\.jsonl|\.env(\..*)?|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|key|p12|pfx|sqlite|sqlite3|db))$|(^|/)(bin|dist)/'
+if private_files=$(git ls-files | grep -E "$private") && [ -n "$private_files" ]; then
+	printf '%s\n' "$private_files" >&2
+	fail "client data, credentials or build output would be published"
+fi
+
+if secrets=$(git grep -I -n -E '(BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|xox[baprs]-)' -- .); then
+	printf '%s\n' "$secrets" >&2
+	fail "a credential is tracked"
+fi
+
+if paths=$(git grep -I -n -E '(/home/[[:alnum:]_.-]+/|~/\.projects/)' -- .); then
+	printf '%s\n' "$paths" >&2
+	fail "a private workspace path is tracked"
+fi
+
+for pattern in 'inventory.jsonl' '*.inventory.jsonl'; do
+	grep -Fxq "$pattern" .gitignore || fail ".gitignore does not ignore $pattern"
+done
+
+echo "== documentation"
+for file in README.md AGENTS.md LICENSE .gitignore docs/adr/0001-stored-model.md scripts/check.sh; do
+	[ -f "$file" ] || fail "missing $file"
+done
+
+adr=docs/adr/0001-stored-model.md
+grep -q '^Status: accepted' "$adr" || fail "the stored-model ADR is not accepted"
+for kind in inventory-asset inventory-component inventory-service \
+	inventory-observation inventory-assessment inventory-scan; do
+	grep -q "\`$kind\`" "$adr" || fail "the ADR does not name $kind"
+done
+grep -q 'one component kind' "$adr" || fail "the ADR does not decide one component kind"
+grep -q 'Sightings' "$adr" || fail "the ADR has no sightings section"
+grep -q 'append-only' "$adr" || fail "the ADR does not keep sightings append-only"
+grep -q '^### Verification' "$adr" || fail "the ADR has no verification section"
+grep -q 'scripts/check.sh' AGENTS.md || fail "AGENTS.md does not name scripts/check.sh"
+
+# Every relative link in a tracked Markdown file must resolve, and every
+# tracked page other than README.md must be linked from README.md or AGENTS.md.
+PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
+import pathlib
+import re
+import subprocess
+import sys
+
+root = pathlib.Path('.')
+pages = subprocess.check_output(
+    ['git', 'ls-files', '*.md'], text=True
+).splitlines()
+linked = set()
+problems = []
+for name in pages:
+    path = pathlib.Path(name)
+    for target in re.findall(r'\]\(([^)]+)\)', path.read_text()):
+        target = target.split('#', 1)[0].strip()
+        if not target or '://' in target or target.startswith(('mailto:', '#')):
+            continue
+        if target.startswith('<') and target.endswith('>'):
+            target = target[1:-1]
+        resolved = (path.parent / target).resolve()
+        if not resolved.exists():
+            problems.append(f'{name}: missing link target {target}')
+        linked.add(resolved)
+for name in pages:
+    if name in ('README.md', 'AGENTS.md'):
+        continue
+    if (root / name).resolve() not in linked:
+        problems.append(f'{name}: not linked from README.md or AGENTS.md')
+if problems:
+    print('\n'.join(problems), file=sys.stderr)
+    sys.exit(1)
+PY
+
+echo "== shellcheck"
+if command -v shellcheck >/dev/null 2>&1; then
+	shellcheck scripts/check.sh
+else
+	echo "shellcheck is not installed; skipped"
+fi
+
+echo "== code"
+if [ -n "$(git ls-files '*.go')" ] && [ ! -f go.mod ]; then
+	fail "Go files exist without a go.mod"
+fi
+if [ -f go.mod ]; then
+	command -v go >/dev/null 2>&1 || fail "go.mod exists but go is not installed"
+	unformatted=$(gofmt -l .)
+	[ -z "$unformatted" ] || fail "not gofmt'd: $unformatted"
+	go vet ./...
+	go test ./...
+else
+	echo "no Go module in step 6.1; no code tests to run"
+fi
+
+echo "all checks passed"

@@ -19,8 +19,12 @@ only the decision and its starting layout.
 No scans, inventories, client data, credentials or build output belong in this
 repository. Fixtures are hand-written and use documentation addresses.
 
+Run `scripts/check.sh` before finishing. While there is no code it checks the
+public boundary and the documentation, and says so instead of running code
+tests.
+
 ## Status
 
-- Step 6.1: repository created, stored-model ADR accepted. No code yet.
-- Branch `rebuild` is the integration branch; `step/6.1-inventory` holds this
-  step's work.
+- Step 6.1: repository created from the isolated skeleton, stored-model ADR
+  accepted, and `scripts/check.sh` added. No code yet.
+- Branch `rebuild` is the integration branch. The repository has no remote.
