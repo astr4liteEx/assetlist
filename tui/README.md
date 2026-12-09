@@ -79,3 +79,23 @@ captures.
 
 The module needs the two local replaces `../../chainkit` and
 `../../chainkit/tui` because both are being rebuilt beside it.
+
+## Captures
+
+`scripts/capture_tmux.py` drives the interface in a private tmux server with
+the hand-written [testdata/store.jsonl](testdata/store.jsonl) copied to a
+temporary 0600 inventory. It builds both commands in a temporary directory,
+loads every view, opens the inspect, filter, help, palette and verify states,
+checks the missing-inventory error, and writes plain text screenshots to
+[docs/captures/](docs/captures/). It fails if the fixture changes, if an
+overlay cannot be left, if the session survives, or if a process remains:
+
+```sh
+# from the inventory repository root
+../../refactor/box/run tui/scripts/capture_tmux.py
+```
+
+The captures use `--theme terminal`, `NO_COLOR=1` and a fixed 110x34 pane so
+they are stable text. The four views come first; later files show key states
+and the error. `scripts/check.sh` runs only the script's `--help`, so the
+terminal pass stays an explicit step.

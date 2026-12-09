@@ -114,6 +114,9 @@ fi
 
 if [ -f tui/go.mod ]; then
 	echo "== inventory tui"
+	if [ -f tui/scripts/capture_tmux.py ]; then
+		python3 tui/scripts/capture_tmux.py --help >/dev/null
+	fi
 	unformatted=$(cd tui && gofmt -l .)
 	[ -z "$unformatted" ] || fail "inventory/tui is not gofmt'd: $unformatted"
 	(cd tui && go build ./... && go vet ./... && go test -count=1 ./...)

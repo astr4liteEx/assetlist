@@ -115,7 +115,9 @@ PATH=../bin:$PATH inventory tui
 ```
 
 Report rows show a clear not-available state until `inventory summary` exists
-in step 8.1.
+in step 8.1. Plain text captures of the four views and the main key states,
+made by [tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
+[tui/docs/captures/](tui/docs/captures/).
 
 ## Status
 
