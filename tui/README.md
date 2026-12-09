@@ -38,7 +38,7 @@ defaults to `$INVENTORY_BIN` or `inventory` on `PATH`). Colour follows
 | To do | `1` | components the command's review says need a person |
 | Assets | `2` | assets, with their components and services on the right |
 | Components | `3` | every component with its computed identity and state |
-| Report | `4` | verified components; summary rows wait for `inventory summary` (step 8.1) and say so |
+| Report | `4` | verified components; `inventory summary` now supplies the rows, but this view still says they are not wired in |
 
 The right side always follows the selected row. `enter` expands it, `esc`
 leaves it. `tab` moves between the list and the detail. `j`/`k`, arrows, `g`

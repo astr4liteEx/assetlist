@@ -38,7 +38,8 @@ for pattern in 'inventory.jsonl' '*.inventory.jsonl'; do
 done
 
 echo "== documentation"
-for file in README.md AGENTS.md LICENSE .gitignore docs/adr/0001-stored-model.md docs/import.md scripts/check.sh; do
+for file in README.md AGENTS.md LICENSE .gitignore docs/adr/0001-stored-model.md \
+	docs/import.md docs/summary.md schema/inventory-summary.schema.json scripts/check.sh; do
 	[ -f "$file" ] || fail "missing $file"
 done
 
@@ -56,6 +57,29 @@ grep -q 'scripts/check.sh' AGENTS.md || fail "AGENTS.md does not name scripts/ch
 grep -q -- '--coverage filtered' docs/import.md || fail "docs/import.md does not explain filtered coverage"
 grep -q 'append-only' docs/import.md || fail "docs/import.md does not keep sightings append-only"
 grep -q 'scope' docs/import.md || fail "docs/import.md does not cover rpt scope rows"
+grep -q 'inventory summary' README.md || fail "README.md does not name inventory summary"
+
+echo "== summary schema"
+PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
+import json
+import sys
+
+schema = json.load(open('schema/inventory-summary.schema.json'))
+required = set(schema.get('required', []))
+wanted = {'kind', 'schema_version', 'id', 'finding', 'product', 'version',
+          'cves', 'unsupported', 'eol_date', 'targets'}
+missing = wanted - required
+if missing:
+    print('summary schema lacks required columns: ' + ', '.join(sorted(missing)),
+          file=sys.stderr)
+    sys.exit(1)
+if schema['properties']['kind'].get('const') != 'inventory-summary':
+    print('summary schema kind is not inventory-summary', file=sys.stderr)
+    sys.exit(1)
+if schema.get('additionalProperties') is not True:
+    print('summary schema does not keep unknown members', file=sys.stderr)
+    sys.exit(1)
+PY
 
 # Every relative link in a tracked Markdown file must resolve, and every
 # tracked page other than README.md must be linked from README.md or AGENTS.md.

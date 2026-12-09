@@ -48,6 +48,7 @@ inventory component reject C-009 --note "removed, stale registry entry"
 inventory component set C-001 version 8.5.63
 inventory component unset C-001 version
 inventory component set C-001 notes "rack 2, checked with the owner"
+inventory summary
 inventory list --kind inventory-observation
 inventory show C-001
 ```
@@ -114,6 +115,17 @@ to-do state and any disagreement between sources. `component set <id> notes
 verification; `component unset <id> notes` clears it. The TUI's note form
 uses this command.
 
+`inventory summary` prints the report table's rows from the verified
+inventory. It works offline and prints one `inventory-summary` record per
+product, version and finding, with the six table columns (product, version,
+CVEs, unsupported, end-of-life date and affected assets) and the provenance
+to check them. Unverified components are left out with a warning by default;
+`--include-unverified` previews them. A verified row whose assessment is
+missing or out of date is refused unless `--allow-incomplete` is given, and a
+component a later complete scan did not see is left out unless
+`--include-not-seen` is given. See [docs/summary.md](docs/summary.md) for the
+row shape, the finding classes and the exact flags.
+
 Run `scripts/check.sh` before finishing. It checks the public boundary,
 documentation links, shell syntax, and `gofmt`, `go build`, `go vet` and the Go
 tests for the command and for [the TUI module](tui/README.md).
@@ -131,9 +143,10 @@ keys:
 PATH=../bin:$PATH inventory tui
 ```
 
-Report rows show a clear not-available state until `inventory summary` exists
-in step 8.1. Plain text captures of the four views and the main key states,
-made by [tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
+Its Report view still lists verified components with a clear not-available
+state; `inventory summary` now exists, but the TUI has not yet read it. Plain
+text captures of the four views and the main key states, made by
+[tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
 [tui/docs/captures/](tui/docs/captures/).
 
 ## Status
@@ -154,5 +167,9 @@ made by [tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
 - Step 9.2: `inventory/tui`, a separate Go module with To do, Assets,
   Components and Report views. It reads and changes data only through the
   commands; verification and rejection name the record revision they read.
-  Report rows say they wait for step 8.1.
+  Report rows still say they wait for the summary rows to be wired in.
+- Step 8.1: `inventory summary`, the stable `inventory-summary` rows with the
+  six report columns, provenance and the verified-only default. The schema is
+  published in `schema/`; the fixtures cover verified rows, unverified
+  previews, conflicts, coverage, stale assessments and stable identities.
 - Branch `rebuild` is the integration branch. The repository has no remote.
