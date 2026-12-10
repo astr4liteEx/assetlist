@@ -31,7 +31,7 @@ func TestDescribeAnswersTheExtensionProtocol(t *testing.T) {
 	if d.Summary == "" || d.Usage == "" || d.Version == "" {
 		t.Fatalf("describe = %#v", d)
 	}
-	for _, kind := range []string{"inventory-asset", "inventory-component", "inventory-service", "inventory-observation", "inventory-summary"} {
+	for _, kind := range []string{"inventory-asset", "inventory-component", "inventory-service", "inventory-observation", "inventory-scan", "inventory-summary"} {
 		rangeOf, ok := d.Requires.SchemaVersions[kind]
 		if !ok || rangeOf.Min != 1 || rangeOf.Max != 1 {
 			t.Errorf("%s requirement = %#v, %v", kind, rangeOf, ok)

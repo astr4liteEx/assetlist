@@ -199,6 +199,15 @@ func appendLine(into any, raw []byte) error {
 			return fmt.Errorf("%q is not an inventory-observation", item.Kind)
 		}
 		*target = append(*target, &item)
+	case *[]*Scan:
+		var item Scan
+		if err := json.Unmarshal(raw, &item); err != nil {
+			return err
+		}
+		if item.Kind != "inventory-scan" {
+			return fmt.Errorf("%q is not an inventory-scan", item.Kind)
+		}
+		*target = append(*target, &item)
 	case *[]*SummaryRow:
 		var item SummaryRow
 		if err := json.Unmarshal(raw, &item); err != nil {

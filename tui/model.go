@@ -127,17 +127,27 @@ func (c *Component) Title() string {
 
 // Asset is one `asset get` record.
 type Asset struct {
-	Kind          string   `json:"kind"`
-	SchemaVersion int      `json:"schema_version,omitempty"`
-	ID            string   `json:"id"`
-	Hostname      string   `json:"hostname,omitempty"`
-	Aliases       []string `json:"aliases,omitempty"`
-	IPs           []string `json:"ips,omitempty"`
-	MACs          []string `json:"macs,omitempty"`
-	Site          string   `json:"site,omitempty"`
-	Type          string   `json:"type,omitempty"`
-	Notes         string   `json:"notes,omitempty"`
-	Rev           string   `json:"rev,omitempty"`
+	Kind          string       `json:"kind"`
+	SchemaVersion int          `json:"schema_version,omitempty"`
+	ID            string       `json:"id"`
+	Hostname      string       `json:"hostname,omitempty"`
+	Aliases       []string     `json:"aliases,omitempty"`
+	IPs           []string     `json:"ips,omitempty"`
+	MACs          []string     `json:"macs,omitempty"`
+	Site          string       `json:"site,omitempty"`
+	Type          string       `json:"type,omitempty"`
+	Notes         string       `json:"notes,omitempty"`
+	Scope         []ScopeEntry `json:"scope,omitempty"`
+	Rev           string       `json:"rev,omitempty"`
+}
+
+// ScopeEntry is one rpt scope row that named the asset.
+type ScopeEntry struct {
+	Source   string `json:"source,omitempty"`
+	ID       string `json:"id,omitempty"`
+	Host     string `json:"host,omitempty"`
+	Port     int    `json:"port,omitempty"`
+	Protocol string `json:"protocol,omitempty"`
 }
 
 // Title names an asset in a list.
@@ -177,6 +187,21 @@ func (s *Service) Title() string {
 		return fmt.Sprintf("%s/%d", s.Protocol, s.Port)
 	}
 	return fmt.Sprintf("%s/%d %s", s.Protocol, s.Port, name)
+}
+
+// Scan is one `list --kind inventory-scan` record. Its coverage and depth
+// say whether a later absence means anything.
+type Scan struct {
+	Kind     string `json:"kind"`
+	ID       string `json:"id"`
+	File     string `json:"file,omitempty"`
+	Scanner  string `json:"scanner,omitempty"`
+	Seen     string `json:"seen,omitempty"`
+	Started  string `json:"started,omitempty"`
+	Ended    string `json:"ended,omitempty"`
+	Hosts    int    `json:"hosts,omitempty"`
+	Coverage string `json:"coverage,omitempty"`
+	Depth    int    `json:"depth,omitempty"`
 }
 
 // Source says where a sighting came from.
@@ -404,6 +429,7 @@ type Data struct {
 	Assets       []*Asset
 	Services     []*Service
 	Observations []*Observation
+	Scans        []*Scan
 	Summaries    []*SummaryRow
 
 	// SummaryErr and SummaryWarnings are the report command's own problems.
@@ -416,6 +442,7 @@ type Data struct {
 	serviceByID     map[string]*Service
 	observationsFor map[string][]*Observation
 	componentsOn    map[string][]*Component
+	servicesOn      map[string][]*Service
 }
 
 // Index rebuilds the lookup maps after a load.
@@ -424,11 +451,13 @@ func (d *Data) Index() {
 	d.serviceByID = map[string]*Service{}
 	d.observationsFor = map[string][]*Observation{}
 	d.componentsOn = map[string][]*Component{}
+	d.servicesOn = map[string][]*Service{}
 	for _, a := range d.Assets {
 		d.assetByID[a.ID] = a
 	}
 	for _, s := range d.Services {
 		d.serviceByID[s.ID] = s
+		d.servicesOn[s.AssetID] = append(d.servicesOn[s.AssetID], s)
 	}
 	for _, o := range d.Observations {
 		d.observationsFor[o.ComponentID] = append(d.observationsFor[o.ComponentID], o)
@@ -476,6 +505,11 @@ func (d *Data) ObservationsFor(id string) []*Observation {
 // ComponentsOn returns an asset's components by ID.
 func (d *Data) ComponentsOn(id string) []*Component {
 	return d.componentsOn[id]
+}
+
+// ServicesOn returns an asset's services by ID.
+func (d *Data) ServicesOn(id string) []*Service {
+	return d.servicesOn[id]
 }
 
 // WorstSeverity is the most serious claim any sighting of a component made.

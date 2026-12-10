@@ -579,6 +579,71 @@ func (a *App) reviewInspectorLines(c *Component) []string {
 		}
 	}
 
+	section("Provenance")
+	if len(observations) == 0 {
+		add(a.theme.Faint("No sighting proves this record; nothing is claimed about absence."))
+	}
+	type sourceCount struct {
+		name    string
+		count   int
+		first   string
+		last    string
+		scanIDs map[string]bool
+	}
+	bySource := map[string]*sourceCount{}
+	var order []string
+	for _, o := range observations {
+		name := "unknown"
+		if o.Source != nil && o.Source.Type != "" {
+			name = o.Source.Type
+		}
+		entry := bySource[name]
+		if entry == nil {
+			entry = &sourceCount{name: name, scanIDs: map[string]bool{}}
+			bySource[name] = entry
+			order = append(order, name)
+		}
+		entry.count++
+		if entry.first == "" || o.Seen < entry.first {
+			entry.first = o.Seen
+		}
+		if o.Seen > entry.last {
+			entry.last = o.Seen
+		}
+		if o.Source != nil && o.Source.ScanID != "" {
+			entry.scanIDs[o.Source.ScanID] = true
+		}
+	}
+	for _, name := range order {
+		entry := bySource[name]
+		line := fmt.Sprintf("%s  %s", name, coverageWord(entry.count))
+		if entry.first != "" {
+			line += "  " + shortDate(entry.first)
+			if entry.last != entry.first {
+				line += "–" + shortDate(entry.last)
+			}
+		}
+		if len(entry.scanIDs) > 0 {
+			var scans []string
+			for id := range entry.scanIDs {
+				scans = append(scans, id)
+			}
+			sortStrings(scans)
+			line += "  " + strings.Join(scans, ", ")
+		}
+		add(line)
+	}
+	if assessment := c.Review.Assessment; assessment != nil {
+		line := "assessment " + assessment.ID
+		if assessment.AssessedAt != "" {
+			line += "  " + shortDate(assessment.AssessedAt)
+		}
+		if assessment.Stale {
+			line += "  stale"
+		}
+		add(line)
+	}
+
 	section("Related records")
 	if asset := a.data.Asset(c.AssetID); asset != nil {
 		add(a.field("Asset", asset.ID+"  "+asset.Title()))
@@ -599,7 +664,7 @@ func (a *App) reviewInspectorLines(c *Component) []string {
 		add(a.theme.Faint("No related records are stored."))
 	}
 
-	section("Identity")
+	section("Identity · current values")
 	for _, f := range c.Identity.Fields() {
 		add(a.field(f.Name, f.Value))
 	}

@@ -20,7 +20,10 @@ type reviewGeom struct {
 	place              shared.InspectorPlacement
 }
 
-func (a *App) reviewGeom(width, height int) reviewGeom {
+// inspectGeom is the body split both workbenches use: the table keeps full
+// width until the inspector is opened, then docks right, stacks below, or
+// takes the screen.
+func (a *App) inspectGeom(width, height int) reviewGeom {
 	g := reviewGeom{tableW: width, tableH: height, inspectW: width, inspectH: height}
 	if !a.inspectOpen {
 		return g
@@ -37,6 +40,14 @@ func (a *App) reviewGeom(width, height int) reviewGeom {
 		g.tableW, g.tableH = 0, 0
 	}
 	return g
+}
+
+func (a *App) reviewGeom(width, height int) reviewGeom {
+	return a.inspectGeom(width, height)
+}
+
+func (a *App) inventoryGeom(width, height int) reviewGeom {
+	return a.inspectGeom(width, height)
 }
 
 // reviewTableHeight is the data area used by page movement.
@@ -105,12 +116,34 @@ func (a *App) headerCounts() string {
 			parts = append(parts, a.theme.Faint("search: "+term.CleanLine(a.review.search)))
 		}
 	case SpaceInventory:
-		if a.invTab == ViewAssets {
-			parts = append(parts, countLine(len(a.data.Assets), "asset"))
-		} else {
-			parts = append(parts, countLine(len(a.data.Components), "component"))
+		counts := a.inventoryCounts()
+		if n := a.inv.table.SelectionCount(); n > 0 {
+			label := fmt.Sprintf("%d selected", n)
+			if hidden := a.inv.table.HiddenSelectionCount(); hidden > 0 {
+				label += fmt.Sprintf(" · %d hidden by filter", hidden)
+			}
+			parts = append(parts, a.theme.Paint(shared.TokenWarn, label))
 		}
-		parts = append(parts, a.theme.Paint(shared.TokenWarn, "temporary: [ assets · ] components · merged browser is slice 2"))
+		parts = append(parts, fmt.Sprintf("%d %s · %d %s · %d %s · %d uncovered",
+			counts.assets, plural(counts.assets, "asset"),
+			counts.components, plural(counts.components, "component"),
+			counts.services, plural(counts.services, "service"),
+			counts.withoutSightings))
+		if counts.conflicts > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", counts.conflicts, plural(counts.conflicts, "conflict")))
+		}
+		if counts.stale > 0 {
+			parts = append(parts, fmt.Sprintf("%d stale", counts.stale))
+		}
+		if a.inv.typeFilter != "" {
+			parts = append(parts, "type "+a.inv.typeFilter)
+		}
+		if a.inv.filter != "" {
+			parts = append(parts, a.theme.Faint("filter: "+term.CleanLine(a.inv.filter)))
+		}
+		if a.inv.search != "" {
+			parts = append(parts, a.theme.Faint("search: "+term.CleanLine(a.inv.search)))
+		}
 	case SpaceReport:
 		parts = append(parts, countLine(len(a.data.Summaries), "row"))
 		parts = append(parts, a.theme.Paint(shared.TokenWarn, "temporary: old Report detail"))
@@ -130,6 +163,13 @@ func countLine(n int, noun string) string {
 		return "1 " + noun
 	}
 	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+func plural(n int, noun string) string {
+	if n == 1 {
+		return noun
+	}
+	return noun + "s"
 }
 
 func (a *App) footerText() string {
@@ -164,17 +204,20 @@ func (a *App) footerText() string {
 		hint = "enter run · esc close · type to filter"
 	case a.menu != nil:
 		hint = "j/k move · enter run · esc close"
+	case a.coverage:
+		hint = "j/k scroll · esc close"
 	case a.help:
 		hint = "j/k scroll · esc or ? close"
 	case a.space == SpaceReview && a.inspectOpen:
 		hint = "j/k scroll · tab table/inspector · [ ] sections · esc close · ? keys · q quit"
 	case a.space == SpaceReview:
 		hint = "v verify · s version+verify · r reject · e note · space select · V visible · a actions · f filter · / search · o sort · ? keys · q quit"
+	case a.space == SpaceInventory && a.inspectOpen:
+		hint = "j/k scroll · tab table/inspector · [ ] sections · esc close · ? keys · q quit"
+	case a.space == SpaceInventory && a.invTab == ViewAssets:
+		hint = "enter inspect · left/right expand · , assets · . components · t type · / search · f filter · o sort · c coverage · n add · m merge · S split · ? keys"
 	case a.space == SpaceInventory:
-		hint = "enter inspect · n add · e note · [ assets · ] components · ctrl-r refresh · ? keys · q quit"
-		if a.invTab == ViewAssets {
-			hint = "enter inspect · n add · m merge · S split · e note · [ assets · ] components · ? keys · q quit"
-		}
+		hint = "enter inspect · , assets · . components · t type · / search · f filter · o sort · c coverage · v verify · s version+verify · r reject · e note · ? keys"
 	case a.space == SpaceReport:
 		hint = "read-only report rows · ctrl-r refresh · y/Y copy · ? keys · q quit"
 	}
@@ -210,6 +253,8 @@ func (a *App) body() string {
 		return a.paletteBody(g)
 	case a.menu != nil:
 		return a.menuBody(g)
+	case a.coverage:
+		return a.coverageBody(g)
 	case a.help:
 		return a.helpBody(g)
 	}
@@ -225,6 +270,9 @@ func (a *App) body() string {
 func (a *App) spaceBody(width, height int) string {
 	if a.space == SpaceReview {
 		return a.reviewBody(width, height)
+	}
+	if a.space == SpaceInventory {
+		return a.inventoryBody(width, height)
 	}
 	if a.expanded || width < 76 {
 		if a.expanded {
@@ -271,9 +319,61 @@ func (a *App) reviewInspectorPanel(width, height int, focused bool) string {
 	if c := a.reviewAtCursor(); c != nil {
 		title = c.ID + "  " + c.Title()
 	}
+	return a.inspectorPanel(title, width, height, focused)
+}
+
+// inspectorPanel draws the on-demand inspector with the shared frame and the
+// current scroll offset.
+func (a *App) inspectorPanel(title string, width, height int, focused bool) string {
+	if title == "" {
+		title = "Inspector"
+	}
 	body := a.detailLines()
 	scroll := min(a.detailScroll, max(len(body)-max(height-2, 1), 0))
 	return shared.InspectorFrame(a.theme, title, focused, width, height, clipLines(body, scroll, max(height-2, 0)))
+}
+
+func (a *App) inventoryBody(width, height int) string {
+	g := a.inventoryGeom(width, height)
+	empty := "No assets yet. Press n to add one by hand, or import a scan."
+	switch {
+	case a.loadErr != "":
+		empty = "The inventory could not be read. Fix the problem above, then ctrl-r."
+	case a.inv.filter != "" || a.inv.search != "" || a.inv.typeFilter != "":
+		empty = "No rows match this filter, type or search. ctrl-f clears all three."
+	case a.invTab == ViewComponents && a.inv.typeFilter == "service":
+		empty = "No services are stored yet."
+	case a.invTab == ViewComponents:
+		empty = "No components yet. Press n to add one by hand, or import a scan."
+	}
+	title := a.inventoryRootName() + " · sort " + a.inv.sortField + " " + sortArrow(a.inv.sortAsc)
+	if a.inv.groupField != "" {
+		title = a.inventoryRootName() + " · group " + a.inv.groupField + " · sort " + a.inv.sortField + " " + sortArrow(a.inv.sortAsc)
+	}
+	table := a.inv.table.View(a.theme, title, a.focus == focusList, max(g.tableW, 0), max(g.tableH, 0), empty)
+	switch g.place {
+	case shared.InspectorSide:
+		if !a.inspectOpen {
+			return table
+		}
+		return joinColumns(table, a.inventoryInspectorPanel(g.inspectW, g.inspectH, a.focus == focusDetail), 1)
+	case shared.InspectorBottom:
+		if !a.inspectOpen {
+			return table
+		}
+		return stack(table, a.inventoryInspectorPanel(g.inspectW, g.inspectH, a.focus == focusDetail), 0)
+	case shared.InspectorFull:
+		return a.inventoryInspectorPanel(g.inspectW, g.inspectH, true)
+	}
+	return table
+}
+
+func (a *App) inventoryInspectorPanel(width, height int, focused bool) string {
+	title := "Inspector"
+	if row, ok := a.inventoryCursor(); ok {
+		title = row.id + "  " + row.title
+	}
+	return a.inspectorPanel(title, width, height, focused)
 }
 
 func (a *App) errorBanner(width int) []string {
@@ -314,24 +414,29 @@ func (a *App) openMenu() {
 			menuItem{"Read the inventory again", ActionRefresh},
 		)
 	case SpaceInventory:
+		items = append(items, menuItem{"Inspect the selected record", shared.ActionOpen})
 		if a.invTab == ViewAssets {
 			items = append(items,
-				menuItem{"Inspect the selected asset", shared.ActionOpen},
+				menuItem{"Expand the asset", ActionUnfold},
+				menuItem{"Collapse the asset", ActionFold},
 				menuItem{"Add by hand", ActionAdd},
-				menuItem{"Merge the selected asset", ActionMerge},
+				menuItem{"Merge the asset into another", ActionMerge},
 				menuItem{"Split components from the asset", ActionSplit},
 				menuItem{"Add or edit a note", ActionNote},
 				menuItem{"Show components", ActionInventoryParts},
+				menuItem{"Show coverage", ActionCoverage},
+				menuItem{"Cycle the type filter", ActionTypeFilter},
 				menuItem{"Read the inventory again", ActionRefresh},
 			)
 		} else {
 			items = append(items,
-				menuItem{"Inspect the selected component", shared.ActionOpen},
 				menuItem{"Verify the selected components", ActionVerify},
 				menuItem{"Correct the version and verify", ActionSetVersion},
 				menuItem{"Reject the selected components", ActionReject},
 				menuItem{"Add or edit a note", ActionNote},
 				menuItem{"Show assets", ActionInventoryAssets},
+				menuItem{"Show coverage", ActionCoverage},
+				menuItem{"Cycle the type filter", ActionTypeFilter},
 				menuItem{"Read the inventory again", ActionRefresh},
 			)
 		}
@@ -406,17 +511,27 @@ func sortFieldForColumn(column int) string {
 	return "severity"
 }
 
-// handleMouseClick selects a Review row, opens it on a double click, and
+// handleMouseClick selects a table row, opens it on a double click, and
 // sorts by a clicked column heading. A shift click selects the range from the
-// table's anchor.
+// table's anchor. Clicking an asset's disclosure marker expands it.
 func (a *App) handleMouseClick(msg tea.MouseClickMsg) tea.Cmd {
-	if a.space != SpaceReview || a.inspectOpen && a.reviewGeom(a.width, a.geometry().bodyH).place == shared.InspectorFull {
+	if a.space != SpaceReview && a.space != SpaceInventory {
 		return nil
 	}
-	if a.form != nil || a.confirm != nil || a.palette != nil || a.menu != nil || a.help {
+	if a.form != nil || a.confirm != nil || a.palette != nil || a.menu != nil || a.help || a.coverage {
 		return nil
 	}
+	var table *shared.Table
 	g := a.reviewGeom(a.width, a.geometry().bodyH)
+	if a.space == SpaceInventory {
+		table = a.inv.table
+		g = a.inventoryGeom(a.width, a.geometry().bodyH)
+	} else {
+		table = a.review.table
+	}
+	if a.inspectOpen && g.place == shared.InspectorFull {
+		return nil
+	}
 	banner := 0
 	if a.errText != "" {
 		banner = len(a.errorBanner(g.tableW)) + 1
@@ -427,30 +542,55 @@ func (a *App) handleMouseClick(msg tea.MouseClickMsg) tea.Cmd {
 		return nil
 	}
 	if innerY == 0 {
-		if column := a.review.table.HitColumn(innerX); column >= 0 {
-			field := sortFieldForColumn(column)
-			if a.review.sortField == field {
-				a.review.sortAsc = !a.review.sortAsc
-			} else {
-				a.review.sortField = field
-				a.review.sortAsc = true
-			}
-			a.buildReview()
-			a.setNotice("sorted by "+field+" "+sortArrow(a.review.sortAsc), false)
+		column := table.HitColumn(innerX)
+		if column < 0 {
+			return nil
 		}
+		if a.space == SpaceInventory {
+			field := a.inventorySortFieldForColumn(column)
+			if a.inv.sortField == field {
+				a.inv.sortAsc = !a.inv.sortAsc
+			} else {
+				a.inv.sortField = field
+				a.inv.sortAsc = true
+			}
+			a.buildInventory()
+			a.setNotice("sorted by "+field+" "+sortArrow(a.inv.sortAsc), false)
+			return nil
+		}
+		field := sortFieldForColumn(column)
+		if a.review.sortField == field {
+			a.review.sortAsc = !a.review.sortAsc
+		} else {
+			a.review.sortField = field
+			a.review.sortAsc = true
+		}
+		a.buildReview()
+		a.setNotice("sorted by "+field+" "+sortArrow(a.review.sortAsc), false)
 		return nil
 	}
-	row, ok := a.review.table.HitRow(innerY)
+	row, ok := table.HitRow(innerY)
 	if !ok {
 		return nil
 	}
 	if msg.Mod&tea.ModShift != 0 {
-		if n := a.review.table.SelectRange(row); n > 0 {
-			a.setNotice(fmt.Sprintf("%d selected", a.review.table.SelectionCount()), false)
+		if n := table.SelectRange(row); n > 0 {
+			a.setNotice(fmt.Sprintf("%d selected", table.SelectionCount()), false)
 		}
 		return nil
 	}
-	a.review.table.Select(row)
+	if a.space == SpaceInventory && innerX < 4 {
+		rows := table.Rows()
+		if row >= 0 && row < len(rows) {
+			if asset, _ := rows[row].Data.(*Asset); asset != nil {
+				a.inv.expanded[asset.ID] = !a.inv.expanded[asset.ID]
+				a.buildInventory()
+				table.Select(rowWithID(table, asset.ID))
+				return nil
+			}
+		}
+	}
+	table.Select(row)
 	now := time.Now()
 	double := a.lastClickRow == row && now.Sub(a.lastClick) < 500*time.Millisecond
 	a.lastClick, a.lastClickRow = now, row
@@ -458,6 +598,16 @@ func (a *App) handleMouseClick(msg tea.MouseClickMsg) tea.Cmd {
 		a.inspect()
 	}
 	return nil
+}
+
+// rowWithID finds a row index after the table was rebuilt.
+func rowWithID(table *shared.Table, id string) int {
+	for i, row := range table.Rows() {
+		if row.ID == id {
+			return i
+		}
+	}
+	return 0
 }
 
 func (a *App) handleMouseWheel(msg tea.MouseWheelMsg) tea.Cmd {

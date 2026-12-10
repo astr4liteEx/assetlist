@@ -35,12 +35,7 @@ func (a *App) geometry() geometry {
 	return g
 }
 
-func (a *App) legacyView() View {
-	if a.space == SpaceInventory {
-		return a.invTab
-	}
-	return ViewReport
-}
+func (a *App) legacyView() View { return ViewReport }
 
 func (a *App) listPanel(width, height int) string {
 	legacy := a.legacyView()
@@ -79,9 +74,15 @@ func (a *App) detailPanel(width, height int, focused bool) string {
 }
 
 func (a *App) currentItem() (string, shared.Item, bool) {
-	if a.space == SpaceReview {
+	switch a.space {
+	case SpaceReview:
 		if component := a.reviewAtCursor(); component != nil {
 			return component.ID, shared.Item{ID: component.ID, Title: component.Title(), Data: component}, true
+		}
+		return "", shared.Item{}, false
+	case SpaceInventory:
+		if row, ok := a.inventoryCursor(); ok {
+			return row.id, inventoryItemOf(row), true
 		}
 		return "", shared.Item{}, false
 	}
@@ -102,6 +103,11 @@ func (a *App) detailLines() []string {
 	if a.space == SpaceReview {
 		if component, ok := item.Data.(*Component); ok {
 			return a.reviewInspectorLines(component)
+		}
+	}
+	if a.space == SpaceInventory {
+		if row, ok := a.inventoryCursor(); ok {
+			return a.inventoryInspectorLines(row)
 		}
 	}
 	switch value := item.Data.(type) {
@@ -127,8 +133,8 @@ func flattenLines(in []string) []string {
 }
 
 func (a *App) detailWidth() int {
-	if a.space == SpaceReview {
-		g := a.reviewGeom(a.width, a.geometry().bodyH)
+	if a.space == SpaceReview || a.space == SpaceInventory {
+		g := a.inspectGeom(a.width, a.geometry().bodyH)
 		return max(g.inspectW-2, 10)
 	}
 	g := a.geometry()
@@ -138,8 +144,8 @@ func (a *App) detailWidth() int {
 // detailSize is the visible line area of the detail panel: width and height
 // inside its border and title.
 func (a *App) detailSize() (int, int) {
-	if a.space == SpaceReview {
-		g := a.reviewGeom(a.width, a.geometry().bodyH)
+	if a.space == SpaceReview || a.space == SpaceInventory {
+		g := a.inspectGeom(a.width, a.geometry().bodyH)
 		return max(g.inspectW-2, 10), max(g.inspectH-2, 1)
 	}
 	g := a.geometry()
@@ -509,6 +515,10 @@ func (a *App) formBody(g geometry) string {
 		body = append(body, "")
 		body = append(body, a.theme.Faint("Fields: state: type: severity: reason: target: site: product: coverage: seen:<date> has:conflict has:cve is:stale is:not-seen is:unverified"))
 	}
+	if f.kind == formFilter && a.space == SpaceInventory {
+		body = append(body, "")
+		body = append(body, a.theme.Faint(inventoryFilterHelp()))
+	}
 	return a.modal(g, f.title, body)
 }
 
@@ -533,10 +543,16 @@ func (a *App) helpBody(g geometry) string {
 	return a.modal(g, "Keys", clipLines(body, scroll, max(g.bodyH-2, 0)))
 }
 
+func (a *App) coverageBody(g geometry) string {
+	body := a.coverageLines()
+	scroll := min(a.coverageScroll, max(len(body)-max(g.bodyH-2, 1), 0))
+	return a.modal(g, "Coverage", clipLines(body, scroll, max(g.bodyH-2, 0)))
+}
+
 func (a *App) helpLines() []string {
 	var out []string
 	out = append(out, a.theme.Faint("Actions use rpt-tui's key names; ctrl-p opens the command palette."), "")
-	out = append(out, a.theme.Faint("Mouse: click select · double-click inspect · shift-click range · wheel scroll · header sort"), "")
+	out = append(out, a.theme.Faint("Mouse: click select · double-click inspect · shift-click range · wheel scroll · header sort · click ▸/▾ to expand"), "")
 	for _, d := range a.catalog {
 		keys := a.bindings.Written(d.Action)
 		if keys == "" {
