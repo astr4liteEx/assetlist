@@ -2,6 +2,7 @@ assetlist  Report  assetlist.jsonl
 1 Review · 2 Inventory · 3 Report · 2 rows · verified only
            ╭─ Commands ───────────────────────────────────────────────────────────────────────────╮
            │type to filter  /                                                                     │
+           │                                                                                      │
            │TUI actions                                                                           │
            │  quit  Quit                                                                         …│
            │  help  List the keys                                                                 │
@@ -29,6 +30,5 @@ assetlist  Report  assetlist.jsonl
            │  refresh  Read the inventory again                                                   │
            │  filter  Filter this view by field                                                   │
            │  search  Quick search this list                                                      │
-           │  search_next  Move to the next search row                                            │
            ╰──────────────────────────────────────────────────────────────────────────────────────╯
 enter run · esc close · type to filter
