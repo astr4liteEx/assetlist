@@ -133,19 +133,21 @@ tests for the command and for [the TUI module](tui/README.md).
 ## The terminal interface
 
 `inventory tui` is a separate `inventory-tui` binary found on `PATH` through
-extension dispatch. It has To do, Assets, Components and Report views, reads
-through the public commands and changes the file only by running them. It
-needs a terminal; build it and read [tui/README.md](tui/README.md) for its
-keys:
+extension dispatch. It has Review, Inventory and Report spaces, reads through
+the public commands and changes the file only by running them. It needs a
+terminal; build it and read [tui/README.md](tui/README.md) for its keys:
 
 ```sh
 (cd tui && go build -o ../../bin/inventory-tui ./cmd/inventory-tui)
 PATH="$PWD/../bin:$PATH" inventory tui
 ```
 
-Its Report view reads `inventory summary` with the verified-only default and
-draws the six table columns; it is read-only and refreshes with `ctrl-r`.
-Plain text captures of the four views and the main key states, made by
+Review is the daily work queue; Inventory is one browser whose asset rows
+expand to their components and services, with type filters, search, sort,
+grouping, an on-demand inspector and a coverage sheet. Report still reads
+`inventory summary` with the verified-only default and draws the six columns;
+it is read-only and refreshes with `ctrl-r`. Plain text captures of the three
+spaces and the main key states, made by
 [tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
 [tui/docs/captures/](tui/docs/captures/).
 
@@ -164,11 +166,13 @@ Plain text captures of the four views and the main key states, made by
   assets, components, services, scans and append-only observations, with the
   rescan, older-scan, disagreeing-scanner, reused-address and filtered-scan
   cases covered by hand-written fixtures.
-- Step 9.2: `inventory/tui`, a separate Go module with To do, Assets,
-  Components and Report views. It reads and changes data only through the
-  commands; verification and rejection name the record revision they read.
-  Report reads the verified `inventory-summary` rows and shows the six
-  columns, staying read-only and warning when a summary cannot be built.
+- Step 9.2: `inventory/tui`, a separate Go module with Review, Inventory and
+  Report spaces. It reads and changes data only through the commands;
+  verification and rejection name the record revision they read. Review is a
+  grouped work queue; Inventory is one browser with expandable asset rows,
+  filters, sort/group, an on-demand inspector and a coverage sheet. Report
+  still reads the verified `inventory-summary` rows and shows the six columns,
+  staying read-only and warning when a summary cannot be built.
 - Step 8.1: `inventory summary`, the stable `inventory-summary` rows with the
   six report columns, provenance and the verified-only default. The schema is
   published in `schema/`; the fixtures cover verified rows, unverified

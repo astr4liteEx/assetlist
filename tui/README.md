@@ -6,7 +6,7 @@ The inventory's terminal interface. It is a separate Go module
 
 It reads only through the inventory's public commands (`component get`,
 `asset get`, `list --kind ...`, `summary`) and changes the file only by
-running its commands (`component verify|reject|add`, `asset add|merge|split`).
+running its commands (`component verify|reject|add|set`, `asset add|set|merge|split`).
 A change
 names the record revision it read with `--if-rev`, so a record edited in
 another terminal is not decided by mistake. It never opens the inventory
@@ -37,17 +37,15 @@ and `COLORTERM` as the command line does.
 
 ## Spaces and keys
 
-The redesign replaces the four-view shell with three spaces. The first slice
-implements **Review** in full. **Inventory** and **Report** are placeholders:
-Inventory keeps the old Assets and Components lists behind one space, and
-Report keeps the old read-only report list and detail. The merged Inventory
-browser and the table-first Report are later slices; the placeholder header
-says so.
+The redesign replaces the four-view shell with three spaces. **Review** is the
+default work queue and **Inventory** is one full-width browser. **Report** is
+still the temporary old read-only summary list; the table-first Report is the
+next slice.
 
 | Space | Key | Shows |
 | --- | --- | --- |
 | Review | `1` (default) | a full-width, grouped to-do queue: component, product/version, target/host, status/reason, coverage and updated |
-| Inventory | `2` | temporary: old Assets (`[`) and Components (`]`) views with their detail panels |
+| Inventory | `2` | assets as expandable tree rows, or a flat component root; type filter, search, sort, grouping and coverage |
 | Report | `3` | temporary: the old verified `inventory-summary` list and read-only report detail |
 
 Review has no permanent preview. `enter` or a double click opens the
@@ -76,6 +74,34 @@ Every change runs the inventory command; a failed bulk command stops at the
 failure, names how many succeeded, keeps the old table, shows the command's
 stderr in an inline banner and refreshes.
 
+Inventory starts on Assets. `,` and `.` switch the root, `left`/`right`
+expand or collapse an asset row, and a click on its `▸`/`▾` marker does the
+same. An expanded asset shows its components and services as child rows. The
+asset's COMPONENTS cell reads total · verified (`v`), unverified (`u`) and
+rejected (`r`); COVERAGE counts sightings and calls out components a later
+complete scan missed.
+`t` cycles the type filter (os, hardware, software, service); the service
+filter shows service rows in the component root and service children in the
+asset root. `f` filters by `state:`, `type:`, `site:`, `severity:`, `source:`,
+`asset:`, `product:`, `coverage:`, `seen:<date`, `has:conflict`, `has:cve`,
+`is:stale`, `is:not-seen` and `is:no-coverage`; `/` is quick search. `o`
+opens sort, direction and group pickers; `c` opens the coverage sheet with
+the record counts, the scans and their coverage. Row markers say `!`
+(conflicting sources), `~` (stale assessment) and `∅` (no sightings).
+`enter` or a double click opens the on-demand inspector with the same
+right/bottom/full-screen placements as Review. Its sections are Decision,
+Evidence (newest first), Provenance, Related records and Identity/current
+values for a component; coverage, components and services for an asset;
+and components and sightings for a service. `[`/`]` walk the sections.
+
+Actions follow the selected record: on an asset (or one of its children)
+`m` merges it into a target picked from the other assets and `S` splits selected
+components or all of them; both preview the identities that move and stay.
+`n` adds an asset or component, pre-filling the asset when one is in context.
+`v`, `s`, `r`, `e` decide components from the component root. Every action
+still runs one inventory command after confirmation, and a failure keeps the
+old rows.
+
 | Key | Action |
 | --- | --- |
 | `v` | verify the selected components; ask a note, and confirm a bulk decision |
@@ -87,13 +113,16 @@ stderr in an inline banner and refreshes.
 | `a` | open the contextual action menu |
 | `f` | filter by field; `ctrl-f` clears filter and search |
 | `/` | quick search; `n`/`N` move between rows |
-| `o` | sort the Review queue |
+| `o` | sort the Review queue, or sort/group Inventory |
 | `i`, `enter` | open or close the inspector |
 | `[`, `]` | previous or next inspector section |
-| `left`, `right` | fold or unfold the cursor's group |
-| `n` | add by hand (Inventory placeholder only) |
-| `m` | merge the selected asset into another (Inventory assets) |
-| `S` | split components from the selected asset (Inventory assets) |
+| `left`, `right` | fold a group, or expand/collapse an asset in Inventory |
+| `,`, `.` | show the assets or the components root in Inventory |
+| `t` | cycle the Inventory type filter |
+| `c` | show the Inventory coverage sheet |
+| `n` | add an asset or component by hand |
+| `m` | merge the selected asset into another |
+| `S` | split components from the selected asset |
 | `ctrl-p` | open the command palette |
 | `ctrl-r` | read the inventory again |
 | `1`-`3` | switch space |
@@ -112,12 +141,15 @@ go test ./...
 ```
 
 The tests are headless: a fake runner records the exact commands, and
-`testdata/*.golden` pin Review, the two Inventory placeholders, the Report
-placeholder, the on-demand inspector, the sort/filter/selection states and
-the form and inline error states. `testdata/summary.jsonl` is the report rows the fake runner returns;
-the tests cover the six columns, filtering, an empty and a large report, a
-refused or malformed summary, refresh and read-only actions. No test needs a
-terminal or tmux; step 9.3 owns the terminal captures.
+`testdata/*.golden` pin Review, the Inventory asset tree and component root,
+the Inventory and Review inspectors, the Report placeholder, the
+sort/filter/selection states and the form and inline error states.
+`testdata/scans.jsonl` gives the browser its coverage denominators, and
+`testdata/summary.jsonl` is the report rows the fake runner returns. The tests
+cover the merged browser, tree expansion, type filters, field filters, search,
+sort, grouping, coverage, the inspectors, add/merge/split confirmations,
+states, mouse and narrow placements. No test needs a terminal or tmux; the
+capture script is an explicit pass.
 
 The module needs the two local replaces `../../chainkit` and
 `../../chainkit/tui` because both are being rebuilt beside it.
@@ -128,12 +160,13 @@ The module needs the two local replaces `../../chainkit` and
 the hand-written [testdata/store.jsonl](testdata/store.jsonl) copied to a
 temporary 0600 inventory. The fixture carries two assessments, so the
 temporary Report capture still shows real `inventory summary` rows. It builds
-both commands in a temporary directory, shows the Review groups, inspector,
-field filter, selection, bulk confirmation and note form, the temporary
-Inventory placeholders, the Report, keyboard and mouse help, the palette and
-the missing-inventory error, and writes plain text screenshots to
-[docs/captures/](docs/captures/). It fails if either fixture changes, if an
-overlay cannot be left, if a session survives, or if a process remains:
+both commands in a temporary directory and shows the Review groups, inspector,
+field filter, selection, bulk confirmation and note form; the Inventory asset
+tree, component root, inspector and coverage sheet; the Report, keyboard and
+mouse help, the palette and the missing-inventory error. Plain text
+screenshots are written to [docs/captures/](docs/captures/). It fails if either
+fixture changes, if an overlay cannot be left, if a session survives, or if a
+process remains:
 
 ```sh
 # from the inventory repository root
@@ -141,6 +174,7 @@ overlay cannot be left, if a session survives, or if a process remains:
 ```
 
 The captures use `--theme terminal`, `NO_COLOR=1` and a fixed 110x34 pane so
-they are stable text. The Review states come first, then the temporary
-Inventory and Report placeholders, help and the error. `scripts/check.sh` runs only the script's `--help`, so the
-terminal pass stays an explicit step.
+they are stable text. The Review states come first, then the Inventory browser
+and coverage sheet, the Report placeholder, help and the error.
+`scripts/check.sh` runs only the script's `--help`, so the terminal pass stays
+an explicit step.
