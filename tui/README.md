@@ -35,49 +35,75 @@ path containing spaces both work; if it cannot be found or executed, the TUI
 prints a clear error and exits before drawing. Colour follows `NO_COLOR`, `TERM`
 and `COLORTERM` as the command line does.
 
-## Views and keys
+## Spaces and keys
 
-| View | Key | Shows |
+The redesign replaces the four-view shell with three spaces. The first slice
+implements **Review** in full. **Inventory** and **Report** are placeholders:
+Inventory keeps the old Assets and Components lists behind one space, and
+Report keeps the old read-only report list and detail. The merged Inventory
+browser and the table-first Report are later slices; the placeholder header
+says so.
+
+| Space | Key | Shows |
 | --- | --- | --- |
-| To do | `1` | components the command's review says need a person |
-| Assets | `2` | assets, with their components and services on the right |
-| Components | `3` | every component with its computed identity and state |
-| Report | `4` | the verified `inventory-summary` rows: software, version, CVEs, unsupported, EoL date and affected assets |
+| Review | `1` (default) | a full-width, grouped to-do queue: component, product/version, target/host, status/reason, coverage and updated |
+| Inventory | `2` | temporary: old Assets (`[`) and Components (`]`) views with their detail panels |
+| Report | `3` | temporary: the old verified `inventory-summary` list and read-only report detail |
 
-The right side always follows the selected row. `enter` expands it, `esc`
-leaves it. `tab` moves between the list and the detail. `j`/`k`, arrows, `g`
-and `G` move; the detail scrolls when it has focus. `/` opens the command
-palette, `?` lists every key, `y` copies the detail and `Y` the row's ID via
-OSC 52, and `q` quits.
+Review has no permanent preview. `enter` or a double click opens the
+inspector on demand: Decision, Evidence (newest first), Conflicts,
+Assessment and Related records. A wide terminal docks it at the right, a
+medium one puts it below the table, and a narrow one gives it the whole
+screen. `i` toggles it, `tab` moves between table and inspector, `[`/`]`
+walk its sections, and `esc` closes it. The table keeps full width while the
+inspector is closed.
 
-Report rows are read-only: they come from `inventory summary` with its
-verified-only default, and the view never selects components, edits a note,
-adds by hand or changes a decision. The six columns are drawn in full on the
-right; the list
-shows the product, version, worst CVE severity, unsupported answer, EoL date
-and asset count, and `f` searches all of them, including hostnames. `ctrl-r`
-runs the reads again. A failed summary is shown in the view and keeps the
-other three views usable.
+Review groups rows by reason: unverified, conflict, stale, not seen and
+rejected/other. Its header carries coverage counts and the current sort. The
+table sorts by severity then oldest update by default; `o` opens the sort
+picker, header clicks toggle a column, and `left`/`right` fold a group.
+`f` accepts `state:`, `type:`, `severity:`, `reason:`, `target:`, `site:`,
+`product:`, `coverage:`, `seen:<date`, `has:conflict`, `has:cve`,
+`is:stale`, `is:not-seen` and `is:unverified`, plus bare words. `/` is quick
+search (`n`/`N` move, `ctrl-f` clears both). Filtering is client-side over
+loaded records; no new command is run.
+
+`space` or `x` marks a row, `V` selects every visible row, a shift-click
+selects a range, and `esc` clears the selection. `v` and `r` decide the
+marked rows, or the cursor row when none are marked; a bulk action asks once
+and the confirmation lists the exact identities and revisions it will use.
+Every change runs the inventory command; a failed bulk command stops at the
+failure, names how many succeeded, keeps the old table, shows the command's
+stderr in an inline banner and refreshes.
 
 | Key | Action |
 | --- | --- |
-| `v` | verify the selected components; asks a note and, for several, asks first |
+| `v` | verify the selected components; ask a note, and confirm a bulk decision |
 | `s` | correct the version and verify one component |
-| `r` | reject the selected components; asks a note and, for several, asks first |
-| `n` | add an asset or a component by hand; hand additions are verified by default |
+| `r` | reject the selected components; ask a note, and confirm a bulk decision |
 | `e` | add or edit the selected record's note |
-| `m` | merge the selected asset into another (Assets view) |
-| `S` | split components from the selected asset (Assets view) |
-| `space` | mark or unmark a component for a bulk action |
-| `f` | filter this view; `ctrl-f` clears the filter |
+| `space`, `x` | mark or unmark a row |
+| `V` | select every visible Review row |
+| `a` | open the contextual action menu |
+| `f` | filter by field; `ctrl-f` clears filter and search |
+| `/` | quick search; `n`/`N` move between rows |
+| `o` | sort the Review queue |
+| `i`, `enter` | open or close the inspector |
+| `[`, `]` | previous or next inspector section |
+| `left`, `right` | fold or unfold the cursor's group |
+| `n` | add by hand (Inventory placeholder only) |
+| `m` | merge the selected asset into another (Inventory assets) |
+| `S` | split components from the selected asset (Inventory assets) |
+| `ctrl-p` | open the command palette |
 | `ctrl-r` | read the inventory again |
-| `1`-`4` | switch view |
+| `1`-`3` | switch space |
 
-Every change goes through an inventory command. The interface shows the
-command's own stderr when it fails, keeps the old view, and refreshes after
-the attempt. An empty inventory and a large one both scroll; the detail
-shows a component's sightings, conflicts, decision and note, and an asset's
-components and services.
+Every change goes through an inventory command. A command failure keeps the
+old table, shows the command and its stderr in an inline banner, and
+`ctrl-r` retries. Keyboard and mouse help are both in `?`: click selects,
+double-click inspects, shift-click selects a range, the wheel scrolls and a
+header click sorts. An empty or filtered-empty Review says what it means;
+an empty inventory and a large one both scroll.
 
 ## Tests
 
@@ -86,8 +112,9 @@ go test ./...
 ```
 
 The tests are headless: a fake runner records the exact commands, and
-`testdata/*.golden` pin the four views and the form, inspect and error
-states. `testdata/summary.jsonl` is the report rows the fake runner returns;
+`testdata/*.golden` pin Review, the two Inventory placeholders, the Report
+placeholder, the on-demand inspector, the sort/filter/selection states and
+the form and inline error states. `testdata/summary.jsonl` is the report rows the fake runner returns;
 the tests cover the six columns, filtering, an empty and a large report, a
 refused or malformed summary, refresh and read-only actions. No test needs a
 terminal or tmux; step 9.3 owns the terminal captures.
@@ -99,11 +126,12 @@ The module needs the two local replaces `../../chainkit` and
 
 `scripts/capture_tmux.py` drives the interface in a private tmux server with
 the hand-written [testdata/store.jsonl](testdata/store.jsonl) copied to a
-temporary 0600 inventory. The fixture carries two assessments, so the Report
-capture is the real `inventory summary` output rather than a placeholder. It
-builds both commands in a temporary directory,
-loads every view, opens the inspect, filter, help, palette and verify states,
-checks the missing-inventory error, and writes plain text screenshots to
+temporary 0600 inventory. The fixture carries two assessments, so the
+temporary Report capture still shows real `inventory summary` rows. It builds
+both commands in a temporary directory, shows the Review groups, inspector,
+field filter, selection, bulk confirmation and note form, the temporary
+Inventory placeholders, the Report, keyboard and mouse help, the palette and
+the missing-inventory error, and writes plain text screenshots to
 [docs/captures/](docs/captures/). It fails if either fixture changes, if an
 overlay cannot be left, if a session survives, or if a process remains:
 
@@ -113,6 +141,6 @@ overlay cannot be left, if a session survives, or if a process remains:
 ```
 
 The captures use `--theme terminal`, `NO_COLOR=1` and a fixed 110x34 pane so
-they are stable text. The four views come first; later files show key states
-and the error. `scripts/check.sh` runs only the script's `--help`, so the
+they are stable text. The Review states come first, then the temporary
+Inventory and Report placeholders, help and the error. `scripts/check.sh` runs only the script's `--help`, so the
 terminal pass stays an explicit step.

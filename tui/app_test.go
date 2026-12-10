@@ -202,18 +202,19 @@ func TestLoadSkipsProblemRecordsAndReportsBadLines(t *testing.T) {
 
 func TestViewsGolden(t *testing.T) {
 	cases := []struct {
-		view View
+		name string
+		set  func(*App)
 		file string
 	}{
-		{ViewTodo, "todo.golden"},
-		{ViewAssets, "assets.golden"},
-		{ViewComponents, "components.golden"},
-		{ViewReport, "report.golden"},
+		{"Review", func(a *App) { a.switchSpace(SpaceReview) }, "review.golden"},
+		{"Inventory assets", func(a *App) { a.switchView(ViewAssets) }, "inventory-assets.golden"},
+		{"Inventory components", func(a *App) { a.switchView(ViewComponents) }, "inventory-components.golden"},
+		{"Report", func(a *App) { a.switchView(ViewReport) }, "report.golden"},
 	}
 	for _, c := range cases {
-		t.Run(viewNames[c.view], func(t *testing.T) {
+		t.Run(c.name, func(t *testing.T) {
 			a, _ := newTestApp(t)
-			a.switchView(c.view)
+			c.set(a)
 			checkGolden(t, c.file, screen(a))
 		})
 	}
@@ -221,18 +222,21 @@ func TestViewsGolden(t *testing.T) {
 
 func TestInspectGolden(t *testing.T) {
 	a, _ := newTestApp(t)
-	a.switchView(ViewComponents)
-	a.state().list.Select(1)
+	a.switchSpace(SpaceReview)
+	a.review.table.Select(1)
 	a.inspect()
-	if !a.expanded {
-		t.Fatal("inspect did not expand the detail")
+	if !a.inspectOpen {
+		t.Fatal("inspect did not open the inspector")
 	}
-	checkGolden(t, "inspect.golden", screen(a))
+	if text := screen(a); !strings.Contains(text, "╭─ C-003  OpenSSH 9.3") || !strings.Contains(text, "Evidence (1)") {
+		t.Fatalf("the on-demand inspector is missing:\n%s", text)
+	}
+	checkGolden(t, "review-inspect.golden", screen(a))
 }
 
 func TestFormGolden(t *testing.T) {
 	a, _ := newTestApp(t)
-	a.switchView(ViewTodo)
+	a.switchSpace(SpaceReview)
 	a.handleAction(ActionVerify)
 	if a.form == nil {
 		t.Fatal("verify opened no form")
@@ -248,84 +252,82 @@ func TestErrorGolden(t *testing.T) {
 
 func TestNavigationAndFocus(t *testing.T) {
 	a, _ := newTestApp(t)
-	a.switchView(ViewComponents)
-	if a.view != ViewComponents || a.focus != focusList {
-		t.Fatal("view switch did not start in the list")
+	if a.space != SpaceReview {
+		t.Fatal("Review was not the default space")
 	}
 	a.handleAction(shared.ActionDown)
-	if _, item, _ := a.state().list.Selected(); item.ID != "C-002" {
-		t.Fatalf("down selected %s", item.ID)
+	if _, row, _ := a.review.table.Selected(); row.ID != "C-003" {
+		t.Fatalf("down selected %s", row.ID)
 	}
 	a.handleAction(ActionViewReport)
-	if a.view != ViewReport {
-		t.Fatal("4 did not switch to Report")
+	if a.space != SpaceReport {
+		t.Fatal("3 did not switch to Report")
 	}
 	if text := screen(a); !strings.Contains(text, "SUM-48edab0a35c2a35a") || !strings.Contains(text, "Debian 12") {
 		t.Errorf("report rows are not shown:\n%s", text)
 	}
-	a.handleAction(ActionViewTodo)
+	a.handleAction(ActionViewReview)
 	a.handleAction(shared.ActionFocusNext)
-	if a.focus != focusDetail {
-		t.Fatal("tab did not focus the detail")
+	if !a.inspectOpen || a.focus != focusDetail {
+		t.Fatal("tab did not open and focus the inspector")
 	}
 	a.handleAction(shared.ActionBack)
-	if a.focus != focusList {
-		t.Fatal("esc did not return to the list")
+	if a.inspectOpen || a.focus != focusList {
+		t.Fatal("esc did not close the inspector")
 	}
 }
 
 func TestFilterAndSelection(t *testing.T) {
 	a, _ := newTestApp(t)
-	a.switchView(ViewComponents)
 	a.handleAction(ActionFilter)
 	if a.form == nil {
 		t.Fatal("filter opened no form")
 	}
-	a.form.form.SetValue(0, "nginx")
+	a.form.form.SetValue(0, "product:nginx")
 	cmd := a.submitForm()
 	if cmd != nil {
 		t.Fatal("filter ran a command")
 	}
-	items := a.state().list.Items()
-	if len(items) != 1 || items[0].ID != "C-002" {
-		t.Fatalf("filtered items = %#v", items)
+	if got := a.review.table.Len(); got != 1 {
+		t.Fatalf("filtered rows = %d", got)
 	}
-	if !strings.Contains(screen(a), "filter: nginx") {
+	if !strings.Contains(screen(a), "filter: product:nginx") {
 		t.Error("filter is not visible in the header")
 	}
 	a.handleAction(ActionClearFilter)
-	if a.state().filter != "" || len(a.state().list.Items()) != 4 {
-		t.Fatalf("clear filter = %q, %d items", a.state().filter, len(a.state().list.Items()))
+	if a.review.filter != "" || a.review.table.Len() != 2 {
+		t.Fatalf("clear filter = %q, %d rows", a.review.filter, a.review.table.Len())
 	}
 
 	a.handleAction(ActionToggleSelect)
-	if !a.state().selected["C-002"] {
+	if !a.review.table.IsSelected("C-002") {
 		t.Fatal("space did not select C-002")
 	}
 	if !strings.Contains(screen(a), "1 selected") || !strings.Contains(screen(a), "[x]") {
 		t.Errorf("the selection is not visible:\n%s", screen(a))
 	}
 	a.handleAction(ActionToggleSelect)
-	if !a.state().selected["C-003"] || !a.state().selected["C-002"] {
+	if !a.review.table.IsSelected("C-002") || !a.review.table.IsSelected("C-003") {
 		t.Fatal("second space did not select the next row")
 	}
 	a.handleAction(shared.ActionBack)
-	if len(a.state().selected) != 0 {
+	if a.review.table.SelectionCount() != 0 {
 		t.Fatal("esc did not clear the selection")
 	}
 }
 
 func TestBulkVerifyAsksFirstAndNamesEachRevision(t *testing.T) {
 	a, runner := newTestApp(t)
-	a.switchView(ViewTodo)
 	a.handleAction(ActionToggleSelect)
 	a.handleAction(ActionToggleSelect)
 	a.handleAction(ActionVerify)
 	if a.confirm == nil {
 		t.Fatal("bulk verify did not ask first")
 	}
-	if !strings.Contains(screen(a), "Verify 2 components") {
-		t.Fatalf("confirmation does not name the count:\n%s", screen(a))
+	if !strings.Contains(screen(a), "Verify 2 components") ||
+		!strings.Contains(screen(a), "C-002  nginx 1.24.0") ||
+		!strings.Contains(screen(a), "C-003  OpenSSH 9.3") {
+		t.Fatalf("confirmation does not name the identities:\n%s", screen(a))
 	}
 	if _, cmd := a.Update(keyMsg('y')); cmd != nil {
 		t.Fatal("yes should only open the note form")
@@ -560,11 +562,19 @@ func TestCommandFailureIsVisible(t *testing.T) {
 func TestEmptyAndLargeLists(t *testing.T) {
 	a, _ := newTestApp(t)
 	a.applyLoaded(loadedMsg{data: Data{}})
-	for _, view := range []View{ViewTodo, ViewAssets, ViewComponents, ViewReport} {
-		a.switchView(view)
+	for _, c := range []struct {
+		name string
+		set  func(*App)
+	}{
+		{"Review", func(a *App) { a.switchSpace(SpaceReview) }},
+		{"Inventory assets", func(a *App) { a.switchView(ViewAssets) }},
+		{"Inventory components", func(a *App) { a.switchView(ViewComponents) }},
+		{"Report", func(a *App) { a.switchView(ViewReport) }},
+	} {
+		c.set(a)
 		text := screen(a)
 		if !strings.Contains(text, "No ") && !strings.Contains(text, "Nothing needs") {
-			t.Errorf("%s has no empty message:\n%s", viewNames[view], text)
+			t.Errorf("%s has no empty message:\n%s", c.name, text)
 		}
 	}
 
@@ -579,17 +589,17 @@ func TestEmptyAndLargeLists(t *testing.T) {
 	}
 	data.Index()
 	a.applyLoaded(loadedMsg{data: data})
-	a.switchView(ViewTodo)
+	a.switchSpace(SpaceReview)
 	text := screen(a)
-	if !strings.Contains(text, "3000 components") {
-		t.Errorf("large list count is not visible")
+	if !strings.Contains(text, "3000 to decide") {
+		t.Errorf("large list count is not visible:\n%s", text)
 	}
 	if got := len(lines(text)); got != 32 {
 		t.Errorf("view has %d lines, want the screen height 32", got)
 	}
 	a.jump(true)
-	if _, item, ok := a.state().list.Selected(); !ok || item.ID != "C-3000" {
-		t.Errorf("bottom selected %v", item.ID)
+	if _, row, ok := a.review.table.Selected(); !ok || row.ID != "C-3000" {
+		t.Errorf("bottom selected %v", row.ID)
 	}
 }
 

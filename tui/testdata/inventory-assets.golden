@@ -1,5 +1,5 @@
-inventory  Assets  inventory.jsonl
-1 To do · 2 Assets · 3 Components · 4 Report · 2 assets
+inventory  Inventory  inventory.jsonl
+1 Review · 2 Inventory · 3 Report · 2 assets · temporary: [ assets · ] components · merged browser …
 ╭─ Assets ─────────────────────────────╮ ╭─ A-001  web01.example.test ─────────────────────────────╮
 │A-001  web01.example.test  server · h…│ │web01.example.test                                       │
 │A-002  db01.example.test  server · he…│ │ID: A-001                                                │
@@ -27,6 +27,6 @@ inventory  Assets  inventory.jsonl
 │                                      │ │                                                         │
 │                                      │ │                                                         │
 │                                      │ │                                                         │
+│                                      │ │                                                         │
 ╰──────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────╯
-m merge · S split · n add · e note · f filter · ctrl-f clear · ctrl-r refresh · y/Y copy · ? keys ·
-q quit
+enter inspect · n add · m merge · S split · e note · [ assets · ] components · ? keys · q quit

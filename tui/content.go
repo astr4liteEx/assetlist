@@ -35,142 +35,18 @@ func (a *App) geometry() geometry {
 	return g
 }
 
-func (a *App) headerText() string {
-	items := a.state().list.Items()
-	view := viewNames[a.view]
-	left := "inventory  " + view
-	pathWidth := max(a.width-term.CellWidth(left)-2, 4)
-	path := term.Cut(a.file, pathWidth)
-	line1 := a.theme.Bold("inventory") + "  " + a.theme.Accent(view) + "  " + a.theme.Faint(path)
-	line1 = truncate(line1, a.width)
-
-	var tabs []string
-	for i, name := range viewNames {
-		label := fmt.Sprintf("%d %s", i+1, name)
-		if View(i) == a.view {
-			tabs = append(tabs, a.theme.Accent(label))
-		} else {
-			tabs = append(tabs, a.theme.Muted(label))
-		}
+func (a *App) legacyView() View {
+	if a.space == SpaceInventory {
+		return a.invTab
 	}
-	noun := "components"
-	switch a.view {
-	case ViewAssets:
-		noun = "assets"
-	case ViewReport:
-		noun = "rows"
-	}
-	count := fmt.Sprintf("%d %s", len(items), noun)
-	if len(items) == 1 {
-		count = fmt.Sprintf("1 %s", strings.TrimSuffix(noun, "s"))
-	}
-	parts := []string{strings.Join(tabs, a.theme.Faint(" · ")), a.theme.Faint(count)}
-	if len(a.state().selected) > 0 {
-		parts = append(parts, a.theme.Paint(shared.TokenWarn, fmt.Sprintf("%d selected", len(a.state().selected))))
-	}
-	if a.state().filter != "" {
-		parts = append(parts, a.theme.Faint("filter: "+term.CleanLine(a.state().filter)))
-	}
-	line2 := truncate(strings.Join(parts, a.theme.Faint(" · ")), a.width)
-	return line1 + "\n" + line2
-}
-
-func (a *App) footerText() string {
-	notice := ""
-	switch {
-	case a.loading:
-		notice = a.theme.Faint("reading the inventory…")
-	case a.notice != "":
-		if a.noticeErr {
-			notice = a.theme.Error(a.notice)
-		} else {
-			notice = a.theme.Paint(shared.TokenOK, a.notice)
-		}
-	case a.view == ViewReport && a.data.SummaryErr != "":
-		notice = a.theme.Error("summary: " + term.CleanLine(a.data.SummaryErr))
-	case a.view == ViewReport && len(a.data.SummaryWarnings) > 0:
-		warnings := make([]string, 0, len(a.data.SummaryWarnings))
-		for _, warning := range a.data.SummaryWarnings {
-			warnings = append(warnings, term.CleanLine(warning))
-		}
-		notice = a.theme.Paint(shared.TokenWarn, strings.Join(warnings, " · "))
-	}
-	hint := ""
-	switch {
-	case a.errText != "":
-		hint = "j/k scroll · esc close"
-	case a.form != nil:
-		hint = "enter run · esc cancel · tab next field"
-	case a.confirm != nil:
-		hint = "y or enter yes · n or esc no"
-	case a.palette != nil:
-		hint = "enter run · esc close · type to filter"
-	case a.help:
-		hint = "j/k scroll · esc or ? close"
-	default:
-		context := "v verify · s version+verify · r reject · n add · e note · space select · "
-		switch a.view {
-		case ViewAssets:
-			context = "m merge · S split · n add · e note · "
-		case ViewReport:
-			context = "read-only report rows · "
-		}
-		hint = context + "f filter · ctrl-f clear · ctrl-r refresh · y/Y copy · ? keys · q quit"
-	}
-	wrapped := lines(term.Wrap(hint, a.width))
-	if len(wrapped) > 2 {
-		wrapped = wrapped[:2]
-		wrapped[1] = truncate(wrapped[1], max(a.width-1, 1)) + "…"
-	}
-	for i := range wrapped {
-		wrapped[i] = a.theme.Faint(wrapped[i])
-	}
-	out := notice
-	if len(wrapped) > 0 {
-		if out != "" {
-			out += "\n"
-		}
-		out += strings.Join(wrapped, "\n")
-	}
-	if out == "" {
-		out = " "
-	}
-	return out
-}
-
-func (a *App) body() string {
-	g := a.geometry()
-	switch {
-	case a.errText != "":
-		return a.errorBody(g)
-	case a.form != nil:
-		return a.formBody(g)
-	case a.confirm != nil:
-		return a.confirmBody(g)
-	case a.palette != nil:
-		return a.paletteBody(g)
-	case a.help:
-		return a.helpBody(g)
-	}
-	if a.expanded {
-		return a.detailPanel(g.detailW, g.detailH, true)
-	}
-	if g.listW == 0 {
-		return a.detailPanel(g.detailW, g.detailH, true)
-	}
-	list := a.listPanel(g.listW, g.listH)
-	if a.width >= 76 {
-		return joinColumns(list, a.detailPanel(g.detailW, g.detailH, a.focus == focusDetail), 1)
-	}
-	return stack(list, a.detailPanel(g.detailW, g.detailH, a.focus == focusDetail), 0)
+	return ViewReport
 }
 
 func (a *App) listPanel(width, height int) string {
-	title := viewNames[a.view]
+	legacy := a.legacyView()
+	title := viewNames[legacy]
 	empty := ""
-	switch a.view {
-	case ViewTodo:
-		empty = "Nothing needs a person. Scans and hand additions bring things here."
+	switch legacy {
 	case ViewAssets:
 		empty = "No assets yet. Press n to add one by hand."
 	case ViewComponents:
@@ -203,6 +79,12 @@ func (a *App) detailPanel(width, height int, focused bool) string {
 }
 
 func (a *App) currentItem() (string, shared.Item, bool) {
+	if a.space == SpaceReview {
+		if component := a.reviewAtCursor(); component != nil {
+			return component.ID, shared.Item{ID: component.ID, Title: component.Title(), Data: component}, true
+		}
+		return "", shared.Item{}, false
+	}
 	st := a.state()
 	if _, item, ok := st.list.Selected(); ok {
 		return item.ID, item, true
@@ -216,6 +98,11 @@ func (a *App) detailLines() []string {
 	_, item, ok := a.currentItem()
 	if !ok {
 		return []string{a.theme.Faint("Select a row to inspect it.")}
+	}
+	if a.space == SpaceReview {
+		if component, ok := item.Data.(*Component); ok {
+			return a.reviewInspectorLines(component)
+		}
 	}
 	switch value := item.Data.(type) {
 	case *Component:
@@ -240,6 +127,10 @@ func flattenLines(in []string) []string {
 }
 
 func (a *App) detailWidth() int {
+	if a.space == SpaceReview {
+		g := a.reviewGeom(a.width, a.geometry().bodyH)
+		return max(g.inspectW-2, 10)
+	}
 	g := a.geometry()
 	return max(g.detailW-2, 10)
 }
@@ -247,6 +138,10 @@ func (a *App) detailWidth() int {
 // detailSize is the visible line area of the detail panel: width and height
 // inside its border and title.
 func (a *App) detailSize() (int, int) {
+	if a.space == SpaceReview {
+		g := a.reviewGeom(a.width, a.geometry().bodyH)
+		return max(g.inspectW-2, 10), max(g.inspectH-2, 1)
+	}
 	g := a.geometry()
 	return max(g.detailW-2, 10), max(g.detailH-2, 1)
 }
@@ -610,6 +505,10 @@ func (a *App) formBody(g geometry) string {
 		body = append(body, "")
 		body = append(body, a.theme.Faint("A single hand addition is verified; flag it to leave it for review."))
 	}
+	if f.kind == formFilter && a.space == SpaceReview {
+		body = append(body, "")
+		body = append(body, a.theme.Faint("Fields: state: type: severity: reason: target: site: product: coverage: seen:<date> has:conflict has:cve is:stale is:not-seen is:unverified"))
+	}
 	return a.modal(g, f.title, body)
 }
 
@@ -636,7 +535,8 @@ func (a *App) helpBody(g geometry) string {
 
 func (a *App) helpLines() []string {
 	var out []string
-	out = append(out, a.theme.Faint("Actions use rpt-tui's key names; slash opens this palette."), "")
+	out = append(out, a.theme.Faint("Actions use rpt-tui's key names; ctrl-p opens the command palette."), "")
+	out = append(out, a.theme.Faint("Mouse: click select · double-click inspect · shift-click range · wheel scroll · header sort"), "")
 	for _, d := range a.catalog {
 		keys := a.bindings.Written(d.Action)
 		if keys == "" {

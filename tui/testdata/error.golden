@@ -1,32 +1,31 @@
-inventory  To do  inventory.jsonl
-1 To do · 2 Assets · 3 Components · 4 Report · 2 components
-
-
-
-
-
-
-
-
-
-
-
-      ╭─ The command did not finish ─────────────────────────────────────────────────────────╮
-      │reading the inventory                                                                 │
-      │                                                                                      │
-      │component get: inventory: there is no inventory here: make one with inventory init    │
-      │                                                                                      │
-      │esc close · j/k scroll                                                                │
-      ╰──────────────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-j/k scroll · esc close
+inventory  Review  inventory.jsonl
+1 Review · 2 Inventory · 3 Report · 2 to decide · 1 conflict · 1 seen again · 3 sightings
+The command did not finish · reading the inventory
+component get: inventory: there is no inventory here: make one with inventory init
+ctrl-r retry · esc dismiss
+╭─ Review · sort severity ↑ ───────────────────────────────────────────────────────────────────────╮
+│COMPONENT            PRODUCT        TARGET / HOST      STATUS / REASON       COVERAGE   UPDATED   │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│▾ unverified (1)                                                                                  │
+│    C-002            nginx 1.24.0   web01.example.te…  unverified            2 sighti…  2026-12-02│
+│▾ rejected/other (1)                                                                              │
+│    C-003            OpenSSH 9.3    web01.example.te…  rejected; seen again  1 sighti…  2026-12-03│
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ctrl-r retry · esc dismiss

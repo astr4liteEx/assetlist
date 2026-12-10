@@ -1,0 +1,32 @@
+inventory  Review  inventory.jsonl
+1 Review · 2 Inventory · 3 Report · 2 to decide · 1 conflict · 1 seen again · 3 sightings
+╭─ Review · sort severity ↑ ────────────────────────────────╮ ╭─ C-003  OpenSSH 9.3 ───────────────╮
+│COMPONENT         TARGET / …  STATUS / REASON    UPDATED   │ │OpenSSH 9.3                         │
+│───────────────────────────────────────────────────────────│ │ID: C-003                           │
+│▾ unverified (1)                                           │ │Type: software                      │
+│    C-002         web01.exa…  unverified         2026-12-02│ │Place: web01.example.test           │
+│▾ rejected/other (1)                                       │ │                                    │
+│    C-003         web01.exa…  rejected; seen a…  2026-12-03│ │Decision                            │
+│                                                           │ │────────────────────                │
+│                                                           │ │State: rejected                     │
+│                                                           │ │At: 2026-12-03T10:00:00Z            │
+│                                                           │ │Note: stale registry entry          │
+│                                                           │ │verified product: OpenSSH           │
+│                                                           │ │verified version: 9.3               │
+│                                                           │ │Reasons: rejected and seen again    │
+│                                                           │ │                                    │
+│                                                           │ │Evidence (1)                        │
+│                                                           │ │────────────────────────            │
+│                                                           │ │O-004  nessie/SC-002  2026-12-03    │
+│                                                           │ │product=OpenSSH version=9.3         │
+│                                                           │ │                                    │
+│                                                           │ │Related records                     │
+│                                                           │ │───────────────────────────         │
+│                                                           │ │Asset: A-001  web01.example.test    │
+│                                                           │ │Source: nessie/SC-002  O-004        │
+│                                                           │ │                                    │
+│                                                           │ │Identity                            │
+│                                                           │ │────────────────────                │
+│                                                           │ │product: OpenSSH                    │
+╰───────────────────────────────────────────────────────────╯ ╰────────────────────────────────────╯
+j/k scroll · tab table/inspector · [ ] sections · esc close · ? keys · q quit

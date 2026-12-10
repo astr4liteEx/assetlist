@@ -1,5 +1,5 @@
 inventory  Report  inventory.jsonl
-1 To do · 2 Assets · 3 Components · 4 Report · 2 rows
+1 Review · 2 Inventory · 3 Report · 2 rows · temporary: old Report detail
 ╭─ Report ─────────────────────────────╮ ╭─ SUM-48edab0a35c2a35a  Debian 12 ───────────────────────╮
 │medium  SUM-48edab0a35c2a35a  Debian …│ │Debian 12                                                │
 │critical  SUM-b07e1ab9c26c1e93  Apach…│ │                                                         │
@@ -29,4 +29,4 @@ inventory  Report  inventory.jsonl
 │                                      │ │CPE: cpe:/o:debian:debian_linux:12                       │
 │                                      │ │                                                         │
 ╰──────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────╯
-read-only report rows · f filter · ctrl-f clear · ctrl-r refresh · y/Y copy · ? keys · q quit
+read-only report rows · ctrl-r refresh · y/Y copy · ? keys · q quit

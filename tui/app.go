@@ -7,6 +7,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -15,7 +16,21 @@ import (
 	"github.com/astr4liteEx/chainkit/term"
 )
 
-// View is one of the four screens. The order is the order of the 1-4 keys.
+// Space is one of the three work spaces, in the order of the 1-3 keys.
+// Inventory and Report are still placeholders for the old views; Review is
+// the redesigned work queue.
+type Space int
+
+const (
+	SpaceReview Space = iota
+	SpaceInventory
+	SpaceReport
+)
+
+var spaceNames = [...]string{"Review", "Inventory", "Report"}
+
+// View keeps the old views that still back the Inventory and Report
+// placeholders. ViewTodo is gone from the shell; Review replaces it.
 type View int
 
 const (
@@ -29,6 +44,7 @@ var viewNames = [...]string{"To do", "Assets", "Components", "Report"}
 
 // Panel names the list a key is scoped to.
 const (
+	PanelReview     shared.Panel = "review"
 	PanelTodo       shared.Panel = "todo"
 	PanelAssets     shared.Panel = "assets"
 	PanelComponents shared.Panel = "components"
@@ -47,45 +63,84 @@ func (v View) panel() shared.Panel {
 	return PanelTodo
 }
 
+func (a *App) panel() shared.Panel {
+	switch a.space {
+	case SpaceReview:
+		return PanelReview
+	case SpaceInventory:
+		return a.invTab.panel()
+	default:
+		return PanelReport
+	}
+}
+
 // The inventory's own actions on top of the shared keys.
 const (
-	ActionViewTodo       shared.Action = "view_todo"
-	ActionViewAssets     shared.Action = "view_assets"
-	ActionViewComponents shared.Action = "view_components"
-	ActionViewReport     shared.Action = "view_report"
-	ActionVerify         shared.Action = "verify"
-	ActionSetVersion     shared.Action = "set_version"
-	ActionReject         shared.Action = "reject"
-	ActionAdd            shared.Action = "add"
-	ActionMerge          shared.Action = "merge"
-	ActionSplit          shared.Action = "split"
-	ActionRefresh        shared.Action = "refresh"
-	ActionFilter         shared.Action = "filter"
-	ActionClearFilter    shared.Action = "clear_filter"
-	ActionToggleSelect   shared.Action = "toggle_select"
-	ActionNote           shared.Action = "note"
+	ActionViewReview      shared.Action = "view_review"
+	ActionViewInventory   shared.Action = "view_inventory"
+	ActionViewReport      shared.Action = "view_report"
+	ActionInventoryAssets shared.Action = "inventory_assets"
+	ActionInventoryParts  shared.Action = "inventory_components"
+	ActionVerify          shared.Action = "verify"
+	ActionSetVersion      shared.Action = "set_version"
+	ActionReject          shared.Action = "reject"
+	ActionAdd             shared.Action = "add"
+	ActionMerge           shared.Action = "merge"
+	ActionSplit           shared.Action = "split"
+	ActionRefresh         shared.Action = "refresh"
+	ActionFilter          shared.Action = "filter"
+	ActionSearch          shared.Action = "search"
+	ActionSearchNext      shared.Action = "search_next"
+	ActionSearchPrev      shared.Action = "search_prev"
+	ActionClearFilter     shared.Action = "clear_filter"
+	ActionToggleSelect    shared.Action = "toggle_select"
+	ActionSelectVisible   shared.Action = "select_visible"
+	ActionNote            shared.Action = "note"
+	ActionSort            shared.Action = "sort"
+	ActionMenu            shared.Action = "actions"
+	ActionInspect         shared.Action = "inspect"
+	ActionFold            shared.Action = "fold"
+	ActionUnfold          shared.Action = "unfold"
+	ActionNextSection     shared.Action = "next_section"
+	ActionPrevSection     shared.Action = "prev_section"
+	ActionPageDown        shared.Action = "page_down"
+	ActionPageUp          shared.Action = "page_up"
 )
 
-// Catalog is the shared keys plus inventory's own, using rpt-tui's names for
-// the common actions.
+// Catalog is the shared keys plus inventory's own. The palette moves to
+// ctrl-p so slash is the Review queue's quick search, as the redesign asks.
 func Catalog() shared.Catalog {
 	c := shared.CommonCatalog()
 	return append(c,
-		shared.Definition{Action: ActionViewTodo, Summary: "Show the To do view", Scope: shared.GlobalScope(), Defaults: []string{"1"}, Works: true},
-		shared.Definition{Action: ActionViewAssets, Summary: "Show the Assets view", Scope: shared.GlobalScope(), Defaults: []string{"2"}, Works: true},
-		shared.Definition{Action: ActionViewComponents, Summary: "Show the Components view", Scope: shared.GlobalScope(), Defaults: []string{"3"}, Works: true},
-		shared.Definition{Action: ActionViewReport, Summary: "Show the Report view", Scope: shared.GlobalScope(), Defaults: []string{"4"}, Works: true},
-		shared.Definition{Action: ActionVerify, Summary: "Verify the selected components", Scope: shared.PanelsScope(PanelTodo, PanelComponents), Defaults: []string{"v"}, Works: true},
-		shared.Definition{Action: ActionSetVersion, Summary: "Correct the version and verify", Scope: shared.PanelsScope(PanelTodo, PanelComponents), Defaults: []string{"s"}, Works: true},
-		shared.Definition{Action: ActionReject, Summary: "Reject the selected components", Scope: shared.PanelsScope(PanelTodo, PanelComponents), Defaults: []string{"r"}, Works: true},
-		shared.Definition{Action: ActionAdd, Summary: "Add an asset or component by hand", Scope: shared.PanelsScope(PanelTodo, PanelAssets, PanelComponents), Defaults: []string{"n"}, Works: true},
+		shared.Definition{Action: ActionViewReview, Summary: "Show the Review queue", Scope: shared.GlobalScope(), Defaults: []string{"1"}, Works: true},
+		shared.Definition{Action: ActionViewInventory, Summary: "Show Inventory (temporary Assets/Components)", Scope: shared.GlobalScope(), Defaults: []string{"2"}, Works: true},
+		shared.Definition{Action: ActionViewReport, Summary: "Show Report (temporary)", Scope: shared.GlobalScope(), Defaults: []string{"3"}, Works: true},
+		shared.Definition{Action: ActionInventoryAssets, Summary: "Temporary: show assets in Inventory", Scope: shared.PanelsScope(PanelAssets, PanelComponents), Defaults: []string{"["}, Works: true},
+		shared.Definition{Action: ActionInventoryParts, Summary: "Temporary: show components in Inventory", Scope: shared.PanelsScope(PanelAssets, PanelComponents), Defaults: []string{"]"}, Works: true},
+		shared.Definition{Action: ActionVerify, Summary: "Verify the selected components", Scope: shared.PanelsScope(PanelReview, PanelComponents), Defaults: []string{"v"}, Works: true},
+		shared.Definition{Action: ActionSetVersion, Summary: "Correct the version and verify", Scope: shared.PanelsScope(PanelReview, PanelComponents), Defaults: []string{"s"}, Works: true},
+		shared.Definition{Action: ActionReject, Summary: "Reject the selected components", Scope: shared.PanelsScope(PanelReview, PanelComponents), Defaults: []string{"r"}, Works: true},
+		shared.Definition{Action: ActionAdd, Summary: "Add an asset or component by hand", Scope: shared.PanelsScope(PanelAssets, PanelComponents), Defaults: []string{"n"}, Works: true},
 		shared.Definition{Action: ActionMerge, Summary: "Merge the selected asset into another", Scope: shared.PanelsScope(PanelAssets), Defaults: []string{"m"}, Works: true},
 		shared.Definition{Action: ActionSplit, Summary: "Split components from the selected asset", Scope: shared.PanelsScope(PanelAssets), Defaults: []string{"S"}, Works: true},
 		shared.Definition{Action: ActionRefresh, Summary: "Read the inventory again", Scope: shared.GlobalScope(), Defaults: []string{"ctrl-r"}, Works: true},
-		shared.Definition{Action: ActionFilter, Summary: "Filter this view", Scope: shared.ListScope(), Defaults: []string{"f"}, Works: true},
-		shared.Definition{Action: ActionClearFilter, Summary: "Clear this view's filter", Scope: shared.GlobalScope(), Defaults: []string{"ctrl-f"}, Works: true},
-		shared.Definition{Action: ActionToggleSelect, Summary: "Select or deselect the row", Scope: shared.PanelsScope(PanelTodo, PanelComponents), Defaults: []string{"space"}, Works: true},
-		shared.Definition{Action: ActionNote, Summary: "Add or edit the selected record's note", Scope: shared.PanelsScope(PanelTodo, PanelAssets, PanelComponents), Defaults: []string{"e"}, Works: true},
+		shared.Definition{Action: ActionFilter, Summary: "Filter this view by field", Scope: shared.ListScope(), Defaults: []string{"f"}, Works: true},
+		shared.Definition{Action: ActionSearch, Summary: "Quick search the Review queue", Scope: shared.PanelsScope(PanelReview), Defaults: []string{"/"}, Works: true},
+		shared.Definition{Action: ActionSearchNext, Summary: "Move to the next search row", Scope: shared.PanelsScope(PanelReview), Defaults: []string{"n"}, Works: true},
+		shared.Definition{Action: ActionSearchPrev, Summary: "Move to the previous search row", Scope: shared.PanelsScope(PanelReview), Defaults: []string{"N"}, Works: true},
+		shared.Definition{Action: ActionClearFilter, Summary: "Clear this view's filter and search", Scope: shared.GlobalScope(), Defaults: []string{"ctrl-f"}, Works: true},
+		shared.Definition{Action: ActionToggleSelect, Summary: "Select or deselect the row", Scope: shared.PanelsScope(PanelReview, PanelComponents), Defaults: []string{"space", "x"}, Works: true},
+		shared.Definition{Action: ActionSelectVisible, Summary: "Select every visible Review row", Scope: shared.PanelsScope(PanelReview), Defaults: []string{"V"}, Works: true},
+		shared.Definition{Action: ActionNote, Summary: "Add or edit the selected record's note", Scope: shared.PanelsScope(PanelReview, PanelAssets, PanelComponents), Defaults: []string{"e"}, Works: true},
+		shared.Definition{Action: ActionSort, Summary: "Sort the Review queue", Scope: shared.PanelsScope(PanelReview), Defaults: []string{"o"}, Works: true},
+		shared.Definition{Action: ActionMenu, Summary: "Show the applicable actions", Scope: shared.PanelsScope(PanelReview, PanelAssets, PanelComponents, PanelReport), Defaults: []string{"a"}, Works: true},
+		shared.Definition{Action: ActionInspect, Summary: "Open or close the inspector", Scope: shared.PanelsScope(PanelReview), Defaults: []string{"i"}, Works: true},
+		shared.Definition{Action: ActionFold, Summary: "Fold the row's group", Scope: shared.PanelsScope(PanelReview), Defaults: []string{"left"}, Works: true},
+		shared.Definition{Action: ActionUnfold, Summary: "Unfold the row's group", Scope: shared.PanelsScope(PanelReview), Defaults: []string{"right"}, Works: true},
+		shared.Definition{Action: ActionPrevSection, Summary: "Previous inspector section", Scope: shared.PanelsScope(PanelReview), Defaults: []string{"["}, Works: true},
+		shared.Definition{Action: ActionNextSection, Summary: "Next inspector section", Scope: shared.PanelsScope(PanelReview), Defaults: []string{"]"}, Works: true},
+		shared.Definition{Action: ActionPageDown, Summary: "Move one page down", Scope: shared.ListScope(), Defaults: []string{"pgdn"}, Works: true},
+		shared.Definition{Action: ActionPageUp, Summary: "Move one page up", Scope: shared.ListScope(), Defaults: []string{"pgup"}, Works: true},
 	)
 }
 
@@ -118,6 +173,8 @@ type formKind int
 
 const (
 	formFilter formKind = iota
+	formSearch
+	formSort
 	formVerify
 	formSetVersion
 	formReject
@@ -128,6 +185,44 @@ const (
 	formSplit
 	formNote
 )
+
+// reviewState is the Review queue's own cursor, selection, filter and sort.
+// The table holds the cursor and selection; the other fields survive a
+// refresh and a switch to another space.
+type reviewState struct {
+	table     *shared.Table
+	filter    string
+	search    string
+	sortField string
+	sortAsc   bool
+}
+
+func newReviewState() *reviewState {
+	return &reviewState{
+		table:     shared.NewTable(reviewColumns),
+		sortField: "severity",
+		sortAsc:   true,
+	}
+}
+
+// menuState is the contextual action menu.
+type menuState struct {
+	title  string
+	items  []menuItem
+	cursor int
+}
+
+type menuItem struct {
+	label  string
+	action shared.Action
+}
+
+func (m *menuState) selected() (menuItem, bool) {
+	if m == nil || len(m.items) == 0 {
+		return menuItem{}, false
+	}
+	return m.items[min(max(m.cursor, 0), len(m.items)-1)], true
+}
 
 type formState struct {
 	kind    formKind
@@ -157,10 +252,11 @@ type commandDoneMsg struct {
 
 type batchDoneMsg struct {
 	label   string
+	total   int
 	results []Result
 }
 
-// App is the whole inventory TUI: the four views, their data, and the
+// App is the whole inventory TUI: the three spaces, their data, and the
 // overlays that run commands. It never opens or writes the inventory itself.
 type App struct {
 	ctx      context.Context
@@ -177,12 +273,22 @@ type App struct {
 	loaded        bool
 	loadErr       string
 
-	view   View
+	space  Space
+	invTab View
+	review *reviewState
 	states [4]*viewState
 	focus  focus
 
+	// inspectOpen is the Review inspector. The placeholder spaces keep the
+	// old permanent detail panel (and its expanded state) until their own
+	// redesign slices land.
+	inspectOpen  bool
 	expanded     bool
 	detailScroll int
+	inspectSect  int
+	inspectAt    []int
+	lastClick    time.Time
+	lastClickRow int
 
 	notice    string
 	noticeErr bool
@@ -190,6 +296,7 @@ type App struct {
 	form       *formState
 	confirm    *confirmState
 	palette    *shared.Palette
+	menu       *menuState
 	help       bool
 	helpScroll int
 	errText    string
@@ -201,15 +308,22 @@ type App struct {
 func New(r Runner, theme shared.Theme) *App {
 	catalog := Catalog()
 	a := &App{
-		ctx:      context.Background(),
-		client:   r,
-		theme:    theme,
-		catalog:  catalog,
-		bindings: shared.NewBindings(catalog, nil, nil),
-		file:     "inventory.jsonl",
-		clip:     os.Stdout,
-		width:    80,
-		height:   24,
+		ctx:     context.Background(),
+		client:  r,
+		theme:   theme,
+		catalog: catalog,
+		// The redesign makes slash quick search, so only ctrl-p opens the
+		// command palette.
+		bindings: shared.NewBindings(catalog, []shared.Setting{
+			{Action: shared.ActionPalette, Keys: []string{"ctrl-p"}},
+		}, nil),
+		file:         "inventory.jsonl",
+		clip:         os.Stdout,
+		width:        80,
+		height:       24,
+		invTab:       ViewAssets,
+		review:       newReviewState(),
+		lastClickRow: -1,
 	}
 	for i := range a.states {
 		a.states[i] = newViewState()
@@ -246,6 +360,7 @@ func (a *App) View() tea.View {
 	text := a.headerText() + "\n" + body + "\n" + a.footerText()
 	v := tea.NewView(text)
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }
 
@@ -263,12 +378,17 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.applyBatch(msg)
 	case tea.KeyPressMsg:
 		return a.handleKey(msg)
+	case tea.MouseClickMsg:
+		return a, a.handleMouseClick(msg)
+	case tea.MouseWheelMsg:
+		return a, a.handleMouseWheel(msg)
 	}
 	return a, nil
 }
 
 func (a *App) refreshCmd() tea.Cmd {
 	a.loading = true
+	a.review.table.SetDim(true)
 	client := a.client
 	ctx := a.ctx
 	return func() tea.Msg {
@@ -343,6 +463,7 @@ func (a *App) applyLoaded(msg loadedMsg) tea.Cmd {
 		return nil
 	}
 	a.loadErr = ""
+	a.errText = ""
 	a.data = msg.data
 	a.rebuild()
 	if len(msg.warnings) > 0 {
@@ -357,6 +478,7 @@ func (a *App) applyCommand(msg commandDoneMsg) tea.Cmd {
 		a.setError(msg.label, msg.result.Message())
 		return a.refreshCmd()
 	}
+	a.errText = ""
 	a.notice, a.noticeErr = msg.label+" done", false
 	a.clearSelection()
 	return a.refreshCmd()
@@ -375,10 +497,15 @@ func (a *App) applyBatch(msg batchDoneMsg) tea.Cmd {
 		break
 	}
 	if failed != nil {
-		text := fmt.Sprintf("%s: %d of %d done; %s", msg.label, good, len(msg.results), failed.Message())
+		total := msg.total
+		if total == 0 {
+			total = len(msg.results)
+		}
+		text := fmt.Sprintf("%s: %d of %d done; %s", msg.label, good, total, failed.Message())
 		a.setError(msg.label, text)
 		return a.refreshCmd()
 	}
+	a.errText = ""
 	a.notice = fmt.Sprintf("%s: %d done", msg.label, good)
 	a.noticeErr = false
 	a.clearSelection()
@@ -426,6 +553,8 @@ func (a *App) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	case a.palette != nil:
 		return a.handlePalette(msg)
+	case a.menu != nil:
+		return a.handleMenu(msg)
 	case a.help:
 		switch key.Code {
 		case tea.KeyEsc, '?', 'q':
@@ -437,17 +566,18 @@ func (a *App) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return a, nil
 	case a.errText != "":
-		switch key.Code {
-		case tea.KeyEsc, tea.KeyEnter, 'q':
+		switch {
+		case key.Ctrl && key.Code == 'r':
 			a.errText = ""
-		case tea.KeyDown, 'j':
-			a.errScroll++
-		case tea.KeyUp, 'k':
-			a.errScroll = max(a.errScroll-1, 0)
+			return a, a.refreshCmd()
+		case key.Code == tea.KeyEsc, key.Code == tea.KeyEnter:
+			a.errText = ""
+		case key.Code == 'q':
+			return a, tea.Quit
 		}
 		return a, nil
 	}
-	action, ok := a.bindings.Action(key, a.view.panel())
+	action, ok := a.bindings.Action(key, a.panel())
 	if !ok {
 		return a, nil
 	}
@@ -492,7 +622,17 @@ func (a *App) handleAction(action shared.Action) (tea.Model, tea.Cmd) {
 	case shared.ActionHelp:
 		a.help, a.helpScroll = true, 0
 	case shared.ActionFocusNext, shared.ActionFocusPrev:
-		if a.expanded {
+		if a.space == SpaceReview {
+			if a.inspectOpen {
+				if a.focus == focusDetail {
+					a.focus = focusList
+				} else {
+					a.focus = focusDetail
+				}
+			} else {
+				a.inspect()
+			}
+		} else if a.expanded {
 			a.expanded = false
 			a.focus = focusList
 			a.detailScroll = 0
@@ -517,14 +657,18 @@ func (a *App) handleAction(action shared.Action) (tea.Model, tea.Cmd) {
 		a.copySelected(false)
 	case shared.ActionCopyRef:
 		a.copySelected(true)
-	case ActionViewTodo:
-		a.switchView(ViewTodo)
-	case ActionViewAssets:
-		a.switchView(ViewAssets)
-	case ActionViewComponents:
-		a.switchView(ViewComponents)
+	case ActionViewReview:
+		a.switchSpace(SpaceReview)
+	case ActionViewInventory:
+		a.switchSpace(SpaceInventory)
 	case ActionViewReport:
-		a.switchView(ViewReport)
+		a.switchSpace(SpaceReport)
+	case ActionInventoryAssets:
+		a.invTab = ViewAssets
+		a.setNotice("temporary Inventory: assets", false)
+	case ActionInventoryParts:
+		a.invTab = ViewComponents
+		a.setNotice("temporary Inventory: components", false)
 	case ActionVerify:
 		a.verifyForm(false)
 	case ActionSetVersion:
@@ -542,32 +686,102 @@ func (a *App) handleAction(action shared.Action) (tea.Model, tea.Cmd) {
 		return a, a.refreshCmd()
 	case ActionFilter:
 		a.openFilter()
+	case ActionSearch:
+		a.openSearch()
+	case ActionSearchNext, ActionSearchPrev:
+		a.searchMove(action == ActionSearchNext)
 	case ActionClearFilter:
-		a.state().filter = ""
-		a.rebuild()
-		a.notice = "filter cleared"
+		a.clearFilters()
 	case ActionToggleSelect:
 		a.toggleSelect()
+	case ActionSelectVisible:
+		a.selectVisible()
 	case ActionNote:
 		a.noteForm()
+	case ActionSort:
+		a.openSort()
+	case ActionMenu:
+		a.openMenu()
+	case ActionInspect:
+		if a.space == SpaceReview {
+			a.inspect()
+		}
+	case ActionFold:
+		if a.space == SpaceReview {
+			if a.review.table.ToggleFold() {
+				a.buildReview()
+			}
+		}
+	case ActionUnfold:
+		if a.space == SpaceReview {
+			if _, row, ok := a.review.table.Selected(); ok {
+				if a.review.table.Unfold(row.Group) {
+					a.buildReview()
+				}
+			}
+		}
+	case ActionPrevSection:
+		if a.inspectOpen {
+			a.jumpInspectorSection(-1)
+		}
+	case ActionNextSection:
+		if a.inspectOpen {
+			a.jumpInspectorSection(1)
+		}
+	case ActionPageDown:
+		if a.space == SpaceReview {
+			a.review.table.Page(1, a.reviewTableHeight())
+		} else if a.focus == focusList {
+			a.state().list.Page(1, max(a.height-8, 1))
+		}
+	case ActionPageUp:
+		if a.space == SpaceReview {
+			a.review.table.Page(-1, a.reviewTableHeight())
+		} else if a.focus == focusList {
+			a.state().list.Page(-1, max(a.height-8, 1))
+		}
 	}
 	return a, nil
 }
 
-func (a *App) state() *viewState { return a.states[a.view] }
+func (a *App) state() *viewState { return a.states[a.legacyView()] }
 
-func (a *App) switchView(v View) {
-	a.view = v
+func (a *App) switchSpace(space Space) {
+	a.space = space
 	a.focus = focusList
+	a.inspectOpen = false
 	a.expanded = false
 	a.detailScroll = 0
+	a.inspectSect = 0
 	a.form = nil
 	a.confirm = nil
 	a.palette = nil
+	a.menu = nil
 	a.help = false
 }
 
+// switchView keeps the 9.2 test helper working for the placeholder spaces.
+func (a *App) switchView(v View) {
+	switch v {
+	case ViewAssets, ViewComponents:
+		a.invTab = v
+		a.switchSpace(SpaceInventory)
+	case ViewReport:
+		a.switchSpace(SpaceReport)
+	default:
+		a.switchSpace(SpaceReview)
+	}
+}
+
 func (a *App) move(delta int) {
+	if a.space == SpaceReview {
+		if a.focus == focusDetail {
+			a.scrollInspector(delta)
+			return
+		}
+		a.review.table.Move(delta)
+		return
+	}
 	if a.focus == focusDetail {
 		lines := len(a.detailLines())
 		_, view := a.detailSize()
@@ -580,7 +794,32 @@ func (a *App) move(delta int) {
 	}
 }
 
+func (a *App) scrollInspector(delta int) {
+	lines := len(a.detailLines())
+	_, view := a.detailSize()
+	maxScroll := max(lines-view, 0)
+	a.detailScroll = min(max(a.detailScroll+delta, 0), maxScroll)
+}
+
 func (a *App) jump(bottom bool) {
+	if a.space == SpaceReview {
+		if a.focus == focusDetail {
+			lines := len(a.detailLines())
+			_, view := a.detailSize()
+			if bottom {
+				a.detailScroll = max(lines-view, 0)
+			} else {
+				a.detailScroll = 0
+			}
+			return
+		}
+		if bottom {
+			a.review.table.Bottom()
+		} else {
+			a.review.table.Top()
+		}
+		return
+	}
 	if a.focus == focusDetail {
 		lines := len(a.detailLines())
 		_, view := a.detailSize()
@@ -600,6 +839,23 @@ func (a *App) jump(bottom bool) {
 }
 
 func (a *App) inspect() {
+	if a.space == SpaceReview {
+		if a.inspectOpen {
+			a.inspectOpen = false
+			a.focus = focusList
+			a.detailScroll = 0
+			return
+		}
+		if _, _, ok := a.review.table.Selected(); ok {
+			a.inspectOpen = true
+			a.focus = focusDetail
+			a.detailScroll = 0
+			a.inspectSect = 0
+			return
+		}
+		a.setNotice("nothing is selected", true)
+		return
+	}
 	if a.expanded {
 		a.expanded = false
 		a.focus = focusList
@@ -613,6 +869,22 @@ func (a *App) inspect() {
 }
 
 func (a *App) back() {
+	if a.space == SpaceReview {
+		switch {
+		case a.inspectOpen:
+			a.inspectOpen = false
+			a.focus = focusList
+			a.detailScroll = 0
+		case a.focus == focusDetail:
+			a.focus = focusList
+		case a.review.filter != "" || a.review.search != "":
+			a.clearFilters()
+		case a.review.table.SelectionCount() > 0:
+			a.review.table.ClearSelection()
+			a.setNotice("selection cleared", false)
+		}
+		return
+	}
 	switch {
 	case a.expanded:
 		a.expanded = false
@@ -631,8 +903,16 @@ func (a *App) back() {
 }
 
 func (a *App) toggleSelect() {
-	if a.view == ViewReport {
-		a.setNotice("report rows are read-only; select components in another view", true)
+	if a.space == SpaceReview {
+		if a.review.table.ToggleSelect() {
+			a.setNotice(fmt.Sprintf("%d selected", a.review.table.SelectionCount()), false)
+		} else {
+			a.setNotice(fmt.Sprintf("%d selected", a.review.table.SelectionCount()), false)
+		}
+		return
+	}
+	if a.space == SpaceReport {
+		a.setNotice("report rows are read-only; select components in Review", true)
 		return
 	}
 	_, item, ok := a.state().list.Selected()
@@ -652,7 +932,31 @@ func (a *App) toggleSelect() {
 	a.setNotice(fmt.Sprintf("%d selected", len(st.selected)), false)
 }
 
+func (a *App) selectVisible() {
+	if a.space != SpaceReview {
+		return
+	}
+	n := a.review.table.SelectVisible()
+	a.setNotice(fmt.Sprintf("%d selected", n), false)
+}
+
+func (a *App) clearFilters() {
+	if a.space == SpaceReview {
+		a.review.filter, a.review.search = "", ""
+		a.buildReview()
+		a.setNotice("filter and search cleared", false)
+		return
+	}
+	a.state().filter = ""
+	a.rebuild()
+	a.setNotice("filter cleared", false)
+}
+
 func (a *App) clearSelection() {
+	if a.space == SpaceReview {
+		a.review.table.ClearSelection()
+		return
+	}
 	a.state().selected = map[string]bool{}
 	a.rebuild()
 }
@@ -674,6 +978,9 @@ func (a *App) selectedIDs() ([]string, *viewState) {
 }
 
 func (a *App) componentTargets() []target {
+	if a.space == SpaceReview {
+		return a.reviewTargets()
+	}
 	ids, _ := a.selectedIDs()
 	var out []target
 	for _, id := range ids {
@@ -685,8 +992,11 @@ func (a *App) componentTargets() []target {
 }
 
 func (a *App) assetAtCursor() *Asset {
+	if a.space != SpaceInventory || a.invTab != ViewAssets {
+		return nil
+	}
 	_, item, ok := a.state().list.Selected()
-	if !ok || a.view != ViewAssets {
+	if !ok {
 		return nil
 	}
 	asset, _ := item.Data.(*Asset)
@@ -694,6 +1004,9 @@ func (a *App) assetAtCursor() *Asset {
 }
 
 func (a *App) componentAtCursor() *Component {
+	if a.space == SpaceReview {
+		return a.reviewAtCursor()
+	}
 	_, item, ok := a.state().list.Selected()
 	if !ok {
 		return nil
@@ -703,9 +1016,54 @@ func (a *App) componentAtCursor() *Component {
 }
 
 func (a *App) openFilter() {
+	if a.space == SpaceReview {
+		f := shared.NewForm([]shared.Field{{Name: "FILTER", Label: "Field filter", Kind: shared.FieldText}})
+		f.SetValue(0, a.review.filter)
+		a.form = &formState{kind: formFilter, title: "Filter Review", form: f}
+		return
+	}
 	f := shared.NewForm([]shared.Field{{Name: "FILTER", Label: "Filter", Kind: shared.FieldText}})
 	f.SetValue(0, a.state().filter)
-	a.form = &formState{kind: formFilter, title: "Filter " + viewNames[a.view], form: f}
+	title := "Filter"
+	if a.space == SpaceInventory {
+		title += " " + viewNames[a.invTab]
+	} else {
+		title += " Report"
+	}
+	a.form = &formState{kind: formFilter, title: title, form: f}
+}
+
+func (a *App) openSearch() {
+	f := shared.NewForm([]shared.Field{{Name: "SEARCH", Label: "Quick search", Kind: shared.FieldText}})
+	f.SetValue(0, a.review.search)
+	a.form = &formState{kind: formSearch, title: "Search Review", form: f}
+}
+
+func (a *App) openSort() {
+	dir := "ascending"
+	if !a.review.sortAsc {
+		dir = "descending"
+	}
+	f := shared.NewForm([]shared.Field{
+		{Name: "FIELD", Label: "Sort by", Kind: shared.FieldChoice, Options: reviewSortFields, Default: a.review.sortField, Required: true},
+		{Name: "DIRECTION", Label: "Direction", Kind: shared.FieldChoice, Options: []string{"ascending", "descending"}, Default: dir, Required: true},
+	})
+	a.form = &formState{kind: formSort, title: "Sort Review", form: f}
+}
+
+func (a *App) searchMove(next bool) {
+	if a.review.search == "" {
+		a.setNotice("press / to search first", true)
+		return
+	}
+	delta := 1
+	if !next {
+		delta = -1
+	}
+	if a.review.table.Move(delta) {
+		return
+	}
+	a.setNotice("no more matching rows", false)
 }
 
 func (a *App) openPalette() {
@@ -747,8 +1105,8 @@ func (a *App) noteForm() {
 }
 
 func (a *App) openAddChoice() {
-	if a.view == ViewReport {
-		a.setNotice("report rows are read-only; switch views to add by hand", true)
+	if a.space == SpaceReport {
+		a.setNotice("report rows are read-only; switch to Review or Inventory to add by hand", true)
 		return
 	}
 	f := shared.NewForm([]shared.Field{{
@@ -820,7 +1178,7 @@ func (a *App) verifyForm(version bool) {
 	if len(targets) > 1 {
 		a.confirm = &confirmState{
 			title: "Verify several components?",
-			text:  fmt.Sprintf("Verify %d components as they are now? A note is asked for next.", len(targets)),
+			text:  a.reviewConfirmation("Verify", targets),
 			after: opens,
 		}
 		return
@@ -842,7 +1200,7 @@ func (a *App) rejectForm() {
 	if len(targets) > 1 {
 		a.confirm = &confirmState{
 			title: "Reject several components?",
-			text:  fmt.Sprintf("Reject %d components? They stay in the file, so a later scan cannot present them as new.", len(targets)),
+			text:  a.reviewConfirmation("Reject", targets),
 			after: opens,
 		}
 		return
@@ -899,14 +1257,41 @@ func (a *App) submitForm() tea.Cmd {
 	values := f.values()
 	switch f.kind {
 	case formFilter:
-		a.state().filter = values["FILTER"]
 		a.form = nil
+		if a.space == SpaceReview {
+			a.review.filter = values["FILTER"]
+			a.buildReview()
+			if a.review.filter == "" {
+				a.notice = "filter cleared"
+			} else {
+				a.notice = "filter: " + a.review.filter
+			}
+			return nil
+		}
+		a.state().filter = values["FILTER"]
 		a.rebuild()
 		if a.state().filter == "" {
 			a.notice = "filter cleared"
 		} else {
 			a.notice = "filter: " + a.state().filter
 		}
+		return nil
+	case formSearch:
+		a.review.search = values["SEARCH"]
+		a.form = nil
+		a.buildReview()
+		if a.review.search == "" {
+			a.notice = "search cleared"
+		} else {
+			a.notice = "search: " + a.review.search
+		}
+		return nil
+	case formSort:
+		a.review.sortField = values["FIELD"]
+		a.review.sortAsc = values["DIRECTION"] != "descending"
+		a.form = nil
+		a.buildReview()
+		a.notice = "sorted by " + a.review.sortField + " " + sortArrow(a.review.sortAsc)
 		return nil
 	case formNote:
 		t := f.targets[0]
@@ -1069,13 +1454,14 @@ func (a *App) runBatch(label string, commands [][]string) tea.Cmd {
 				break
 			}
 		}
-		return batchDoneMsg{label: label, results: results}
+		return batchDoneMsg{label: label, total: len(commands), results: results}
 	}
 }
 
 // rebuild rebuilds every view's rows from the data. Only the current view's
 // filter and selection survive; a record that disappeared leaves them.
 func (a *App) rebuild() {
+	a.buildReview()
 	for v := View(0); v <= ViewReport; v++ {
 		st := a.states[v]
 		items := a.items(v)
@@ -1096,20 +1482,6 @@ func (a *App) items(v View) []shared.Item {
 	st := a.states[v]
 	var items []shared.Item
 	switch v {
-	case ViewTodo:
-		var cs []*Component
-		for _, c := range a.data.Components {
-			if c.Review.Todo {
-				cs = append(cs, c)
-			}
-		}
-		sortComponents(a.data, cs, true)
-		for _, c := range cs {
-			item := a.componentItem(v, c)
-			if Filter(st.filter, item.ID, item.Title, item.Meta, item.State) {
-				items = append(items, item)
-			}
-		}
 	case ViewComponents:
 		cs := append([]*Component(nil), a.data.Components...)
 		sortComponents(a.data, cs, false)
