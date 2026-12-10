@@ -17,17 +17,17 @@ assetlist  Review  assetlist.jsonl
 │                                                                  │ │                                       │
 │                                                                  │ │Evidence (1)                           │
 │                                                                  │ │────────────────────────               │
-│                                                                  │ │O-004  scanparse/SC-002  2026-12-04       │
+│                                                                  │ │O-004  scanparse/SC-002  2026-12-04    │
 │                                                                  │ │product=OpenSSH version=9.3            │
 │                                                                  │ │                                       │
 │                                                                  │ │Provenance                             │
 │                                                                  │ │──────────────────────                 │
-│                                                                  │ │scanparse  1 sighting  2026-12-04  SC-002 │
+│                                                                  │ │scanparse  1 sighting  2026-12-04  SC-…│
 │                                                                  │ │                                       │
 │                                                                  │ │Related records                        │
 │                                                                  │ │───────────────────────────            │
 │                                                                  │ │Asset: A-001  web01.example.test       │
-│                                                                  │ │Source: scanparse/SC-002  O-004           │
+│                                                                  │ │Source: scanparse/SC-002  O-004        │
 │                                                                  │ │                                       │
 │                                                                  │ │Identity · current values              │
 ╰──────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────╯

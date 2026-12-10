@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture the inventory TUI in a private tmux server.
+"""Capture the assetlist TUI in a private tmux server.
 
 The test builds from this repository into a temporary directory, copies the
 hand-written fixture ``tui/testdata/store.jsonl`` to a private temporary
@@ -18,7 +18,7 @@ assetlist repository root::
     ../../refactor/box/run tui/scripts/capture_tmux.py
 
 The script fails if a captured screen is missing its expected text, if the
-fixture changes, if the tmux session survives the quit, or if an inventory or
+fixture changes, if the tmux session survives the quit, or if an assetlist or
 assetlist-tui process is left behind.
 """
 
@@ -139,10 +139,10 @@ def wait_tmux_gone(tmux, when):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Capture the inventory TUI from a private tmux server.",
+        description="Capture the assetlist TUI from a private tmux server.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "Run inside the test container, from the inventory root:\n"
+            "Run inside the test container, from the assetlist root:\n"
             "  ../../refactor/box/run tui/scripts/capture_tmux.py"
         ),
     )
@@ -154,7 +154,7 @@ def main():
                         default=TUI_DIR / "testdata" / "store-report.jsonl",
                         help="the hand-written fixture with assessments for Report")
     parser.add_argument("--bin-dir", type=Path,
-                        help="use prebuilt inventory and assetlist-tui from this directory")
+                        help="use prebuilt assetlist and assetlist-tui from this directory")
     parser.add_argument("--width", type=int, default=110)
     parser.add_argument("--height", type=int, default=34)
     parser.add_argument("--timeout", type=float, default=10,
@@ -254,7 +254,7 @@ def main():
 
         tmux.keys("assetlist tui --theme terminal", "Enter")
         screen = expect(
-            ["inventory  Review  assetlist.jsonl", "1 Review · 2 Inventory · 3 Report",
+            ["assetlist  Review  assetlist.jsonl", "1 Review · 2 Inventory · 3 Report",
              "2 to decide", "╭─ Review", "▾ unverified", "C-002"],
             "the Review queue",
         )
@@ -308,7 +308,7 @@ def main():
         wait_for(lambda s: "selected" not in s, "Review after clearing the selection")
 
         tmux.keys("2")
-        screen = expect(["inventory  Inventory  assetlist.jsonl",
+        screen = expect(["assetlist  Inventory  assetlist.jsonl",
                          "2 assets · 4 components · 1 service",
                          "╭─ Assets", "A-002", "db01.example.test", "COMPONENTS"],
                         "the Inventory asset browser")
@@ -318,7 +318,7 @@ def main():
         shot("08-inventory-assets", screen)
 
         tmux.keys(".")
-        screen = expect(["inventory  Inventory  assetlist.jsonl", "╭─ Components",
+        screen = expect(["assetlist  Inventory  assetlist.jsonl", "╭─ Components",
                          "C-001", "Apache Tomcat", "unverified !"],
                         "the Inventory component root")
         tmux.keys("Enter")
@@ -368,9 +368,9 @@ def main():
         tmux.run("set", "-g", "status", "off")
         tmux.run("set", "-g", "exit-empty", "on")
         tmux.keys("assetlist tui --theme terminal", "Enter")
-        expect(["inventory  Review  assetlist.jsonl", "╭─ Review"], "the report run")
+        expect(["assetlist  Review  assetlist.jsonl", "╭─ Review"], "the report run")
         tmux.keys("3")
-        screen = expect(["inventory  Report  assetlist.jsonl",
+        screen = expect(["assetlist  Report  assetlist.jsonl",
                          "2 rows · verified only", "╭─ Report",
                          "SOFTWARE", "VERSION", "CVES", "UNSUPPORTED",
                          "EOL DATE", "AFFECTED ASSETS",
@@ -393,14 +393,14 @@ def main():
                         "the keyboard and mouse help")
         shot("13-help", screen)
         tmux.keys("Escape")
-        wait_for(lambda s: "╭─ Keys" not in s and "inventory  Report" in s,
+        wait_for(lambda s: "╭─ Keys" not in s and "assetlist  Report" in s,
                  "Report after leaving help")
 
         tmux.keys("C-p")
         screen = expect(["╭─ Commands", "verify  Verify"], "the command palette")
         shot("14-palette", screen)
         tmux.keys("Escape")
-        wait_for(lambda s: "╭─ Commands" not in s and "inventory  Report" in s,
+        wait_for(lambda s: "╭─ Commands" not in s and "assetlist  Report" in s,
                  "Report after leaving the palette")
 
         tmux.keys("q")
@@ -427,7 +427,7 @@ def main():
                  "-c", str(data), "bash", "--norc", "--noprofile")
         tmux.run("set", "-g", "status", "off")
         tmux.keys("assetlist tui --file absent.jsonl --theme terminal", "Enter")
-        screen = expect(["inventory  Review  absent.jsonl", "The command did not finish",
+        screen = expect(["assetlist  Review  absent.jsonl", "The command did not finish",
                          "there is no inventory here"],
                         "the missing-inventory error")
         shot("15-error-missing-file", screen)

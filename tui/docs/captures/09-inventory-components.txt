@@ -19,7 +19,7 @@ assetlist  Inventory  assetlist.jsonl
 │                                                                  │ │                                       │
 │                                                                  │ │Evidence (1)                           │
 │                                                                  │ │────────────────────────               │
-│                                                                  │ │O-001  scanparse/SC-001  2026-12-01       │
+│                                                                  │ │O-001  scanparse/SC-001  2026-12-01    │
 │                                                                  │ │product=Apache Tomcat version=8.5.62 c…│
 │                                                                  │ │high vulnerable  Tomcat information di…│
 │                                                                  │ │cve: CVE-2026-0001                     │
@@ -28,7 +28,7 @@ assetlist  Inventory  assetlist.jsonl
 │                                                                  │ │                                       │
 │                                                                  │ │Provenance                             │
 │                                                                  │ │──────────────────────                 │
-│                                                                  │ │scanparse  1 sighting  2026-12-01  SC-001 │
+│                                                                  │ │scanparse  1 sighting  2026-12-01  SC-…│
 │                                                                  │ │                                       │
 ╰──────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────╯
 j/k scroll · tab table/inspector · [ ] sections · esc close · ? keys · q quit
