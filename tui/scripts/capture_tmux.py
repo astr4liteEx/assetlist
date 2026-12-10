@@ -7,9 +7,9 @@ inventory, then drives the Review queue: its groups, inspector, field filter,
 selection, bulk verify confirmation and note form. It also captures the
 Inventory browser's asset tree, flat component root, on-demand inspector
 and coverage sheet. A second private server opens the same records plus two
-assessments (``tui/testdata/store-report.jsonl``) and captures the temporary
-Report, keyboard/mouse help and palette. A third run captures the
-missing-inventory error. Plain text screenshots are written to
+assessments (``tui/testdata/store-report.jsonl``) and captures the six-column
+Report table, its provenance inspector, keyboard/mouse help and palette. A
+third run captures the missing-inventory error. Plain text screenshots are written to
 ``tui/docs/captures/``; nothing in the workspace or a real inventory is used.
 
 Run it inside the test container, which has Go 1.27 and tmux, from the
@@ -371,24 +371,34 @@ def main():
         expect(["inventory  Review  inventory.jsonl", "╭─ Review"], "the report run")
         tmux.keys("3")
         screen = expect(["inventory  Report  inventory.jsonl",
-                         "temporary: old Report detail", "2 rows", "╭─ Report",
-                         "SUM-48edab0a35c2a35a", "Software: Debian",
-                         "CVEs: 1 · worst medium", "Unsupported: no",
-                         "EoL Date: 2028-06-30", "db01.example.test"],
-                        "the temporary Report view")
+                         "2 rows · verified only", "╭─ Report",
+                         "SOFTWARE", "VERSION", "CVES", "UNSUPPORTED",
+                         "EOL DATE", "AFFECTED ASSETS",
+                         "Debian", "2028-06-30", "Apache Tomcat", "2024-03-31"],
+                        "the six-column Report table")
         shot("11-report", screen)
+
+        tmux.keys("Enter")
+        screen = expect(["╭─ SUM-48edab0a35c2a35a  Debian 12",
+                         "Provenance (1 components)", "Verification",
+                         "Assessment", "State: verified", "C-004", "AS-004"],
+                        "the Report provenance inspector")
+        shot("12-report-inspect", screen)
+        tmux.keys("Escape")
+        wait_for(lambda s: "╭─ SUM-" not in s and "╭─ Report" in s,
+                 "Report after closing the inspector")
 
         tmux.keys("?")
         screen = expect(["╭─ Keys", "Mouse:", "double-click", "Quit"],
                         "the keyboard and mouse help")
-        shot("12-help", screen)
+        shot("13-help", screen)
         tmux.keys("Escape")
         wait_for(lambda s: "╭─ Keys" not in s and "inventory  Report" in s,
                  "Report after leaving help")
 
         tmux.keys("C-p")
         screen = expect(["╭─ Commands", "verify  Verify"], "the command palette")
-        shot("13-palette", screen)
+        shot("14-palette", screen)
         tmux.keys("Escape")
         wait_for(lambda s: "╭─ Commands" not in s and "inventory  Report" in s,
                  "Report after leaving the palette")
@@ -420,7 +430,7 @@ def main():
         screen = expect(["inventory  Review  absent.jsonl", "The command did not finish",
                          "there is no inventory here"],
                         "the missing-inventory error")
-        shot("14-error-missing-file", screen)
+        shot("15-error-missing-file", screen)
         if (data / "absent.jsonl").exists():
             fail("the error run created an inventory file")
         tmux.keys("Escape")

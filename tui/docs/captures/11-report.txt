@@ -1,34 +1,34 @@
 inventory  Report  inventory.jsonl
-1 Review · 2 Inventory · 3 Report · 2 rows · temporary: old Report detail
-╭─ Report ─────────────────────────────────╮ ╭─ SUM-48edab0a35c2a35a  Debian 12 ─────────────────────────────╮
-│medium  SUM-48edab0a35c2a35a  Debian 12  …│ │Debian 12                                                      │
-│critical  SUM-b07e1ab9c26c1e93  Apache To…│ │unverified: 1 unverified component was left out; use --include…│
-│                                          │ │                                                               │
-│                                          │ │Report columns                                                 │
-│                                          │ │──────────────────────────                                     │
-│                                          │ │Software: Debian                                               │
-│                                          │ │Version: 12                                                    │
-│                                          │ │CVEs: 1 · worst medium                                         │
-│                                          │ │Unsupported: no                                                │
-│                                          │ │EoL Date: 2028-06-30                                           │
-│                                          │ │Affected assets: 1                                             │
-│                                          │ │  db01.example.test 192.0.2.11  A-002/C-004                    │
-│                                          │ │                                                               │
-│                                          │ │Verdict                                                        │
-│                                          │ │───────────────────                                            │
-│                                          │ │Finding: operating-system                                      │
-│                                          │ │Latest: 12.5                                                   │
-│                                          │ │Outdated: yes                                                  │
-│                                          │ │Action: update                                                 │
-│                                          │ │Assessment: current                                            │
-│                                          │ │Reasons: a point release exists                                │
-│                                          │ │                                                               │
-│                                          │ │CVEs                                                           │
-│                                          │ │────────────────                                               │
-│                                          │ │Status: affected                                               │
-│                                          │ │Checked: 2026-12-02T11:00:00Z                                  │
-│                                          │ │CPE: cpe:/o:debian:debian_linux:12                             │
-│                                          │ │                                                               │
-╰──────────────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────╯
+1 Review · 2 Inventory · 3 Report · 2 rows · verified only
 unverified: 1 unverified component was left out; use --include-unverified to include them
-read-only report rows · ctrl-r refresh · y/Y copy · ? keys · q quit
+╭─ Report · sort finding ↑ ──────────────────────────────────────────────────────────────────────────────────╮
+│SOFTWARE                     VERSION       CVES                 UNSUPPORTED   EOL DATE      AFFECTED ASSETS │
+│────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│    Debian                   12            1 · medium           no            2028-06-30    1               │
+│    Apache Tomcat            8.5.62        2 · critical         yes           2024-03-31    1               │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+enter provenance · c copy row · y detail · Y copy ID · / search · f filter · o sort · a actions · ctrl-r
+refresh · ? keys

@@ -1,5 +1,5 @@
 inventory  Report  inventory.jsonl
-1 Review · 2 Inventory · 3 Report · 2 rows · temporary: old Report detail
+1 Review · 2 Inventory · 3 Report · 2 rows · verified only
            ╭─ Keys ───────────────────────────────────────────────────────────────────────────────╮
            │Actions use rpt-tui's key names; ctrl-p opens the command palette.                    │
            │                                                                                      │
@@ -20,7 +20,7 @@ inventory  Report  inventory.jsonl
            │Y  Copy the selected item's ID or path                                                │
            │1  Show the Review queue                                                              │
            │2  Show the Inventory browser                                                         │
-           │3  Show Report (temporary)                                                            │
+           │3  Show the Report table                                                              │
            │,  Show assets in the Inventory browser                                               │
            │.  Show components in the Inventory browser                                           │
            │v  Verify the selected components                                                     │
@@ -29,6 +29,6 @@ inventory  Report  inventory.jsonl
            │n  Add an asset or component by hand                                                  │
            │m  Merge the selected asset into another                                              │
            │S  Split components from the selected asset                                           │
+           │ctrl-r  Read the inventory again                                                      │
            ╰──────────────────────────────────────────────────────────────────────────────────────╯
-unverified: 1 unverified component was left out; use --include-unverified to include them
 j/k scroll · esc or ? close

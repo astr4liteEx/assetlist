@@ -1,5 +1,5 @@
 inventory  Report  inventory.jsonl
-1 Review · 2 Inventory · 3 Report · 2 rows · temporary: old Report detail
+1 Review · 2 Inventory · 3 Report · 2 rows · verified only
            ╭─ Commands ───────────────────────────────────────────────────────────────────────────╮
            │type to filter  /                                                                     │
            │TUI actions                                                                           │
@@ -17,7 +17,7 @@ inventory  Report  inventory.jsonl
            │  copy_ref  Copy the selected item's ID or path                                       │
            │  view_review  Show the Review queue                                                  │
            │  view_inventory  Show the Inventory browser                                          │
-           │  view_report  Show Report (temporary)                                                │
+           │  view_report  Show the Report table                                                  │
            │  inventory_assets  Show assets in the Inventory browser                              │
            │  inventory_components  Show components in the Inventory browser                      │
            │  verify  Verify the selected components                                              │
@@ -29,6 +29,6 @@ inventory  Report  inventory.jsonl
            │  refresh  Read the inventory again                                                   │
            │  filter  Filter this view by field                                                   │
            │  search  Quick search this list                                                      │
+           │  search_next  Move to the next search row                                            │
            ╰──────────────────────────────────────────────────────────────────────────────────────╯
-unverified: 1 unverified component was left out; use --include-unverified to include them
 enter run · esc close · type to filter
