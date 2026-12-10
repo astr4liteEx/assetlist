@@ -569,7 +569,7 @@ func matchReportToken(row reportRow, token string) bool {
 		if _, err := strconv.Atoi(value); err == nil {
 			return row.cves == value || strings.HasPrefix(row.cves, value+" · ")
 		}
-		return field(reportCVEIDs(row.summary))
+		return field(row.cves) || field(reportCVEIDs(row.summary))
 	case "severity":
 		return field(row.severity)
 	case "unsupported", "support":
@@ -845,14 +845,15 @@ func reportFilterHelp() string {
 
 // reportCopyLine is the row's six columns as one plain line for OSC 52.
 func reportCopyLine(row *SummaryRow) string {
+	clean := term.CleanLine
 	return strings.Join([]string{
-		row.ID,
-		"finding=" + valueOr(row.Finding, "unknown"),
-		"software=" + valueOr(row.Product, "unknown"),
-		"version=" + valueOr(row.Version, "—"),
-		"cves=" + reportCVEsText(row.CVEs),
-		"unsupported=" + valueOr(row.Unsupported, "unknown"),
-		"eol=" + valueOr(row.EOL(), "unknown"),
+		clean(row.ID),
+		"finding=" + clean(valueOr(row.Finding, "unknown")),
+		"software=" + clean(valueOr(row.Product, "unknown")),
+		"version=" + clean(valueOr(row.Version, "—")),
+		"cves=" + clean(reportCVEsText(row.CVEs)),
+		"unsupported=" + clean(valueOr(row.Unsupported, "unknown")),
+		"eol=" + clean(valueOr(row.EOL(), "unknown")),
 		"assets=" + fmt.Sprint(len(row.Targets)),
 	}, " ")
 }

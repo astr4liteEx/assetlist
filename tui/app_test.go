@@ -724,6 +724,11 @@ func TestReportFilterSortGroupAndSearch(t *testing.T) {
 	if got := a.report.table.Len(); got != 0 {
 		t.Fatalf("unknown filter = %d rows", got)
 	}
+	a.report.filter = "cves:none"
+	a.buildReport()
+	if got := a.report.table.Len(); got != 0 {
+		t.Fatalf("empty CVE filter = %d rows", got)
+	}
 	a.report.filter = ""
 	a.report.search = "tomcat"
 	a.buildReport()
