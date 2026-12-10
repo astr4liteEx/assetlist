@@ -1,0 +1,34 @@
+inventory  Inventory  inventory.jsonl
+1 Review · 2 Inventory · 3 Report · 2 assets · 4 components · 1 service · 0 uncovered · 1 conflict
+
+
+
+
+
+
+           ╭─ Coverage ───────────────────────────────────────────────────────────────────────────╮
+           │inventory.jsonl                                                                       │
+           │Read: this session; ctrl-r reads the inventory again                                  │
+           │Assets: 2                                                                             │
+           │Components: 4                                                                         │
+           │Services: 1                                                                           │
+           │Sightings: 5                                                                          │
+           │Without sightings: 0                                                                  │
+           │Conflicts: 1                                                                          │
+           │Stale assessments: 0                                                                  │
+           │Not seen: 0                                                                           │
+           │                                                                                      │
+           │Scans                                                                                 │
+           │  SC-002  2026-12-04  complete  depth 1                                               │
+           │  SC-001  2026-12-01  complete  depth 2                                               │
+           │                                                                                      │
+           │Filtering, sorting and count reading run no command.                                  │
+           ╰──────────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+j/k scroll · esc close

@@ -20,13 +20,13 @@ inventory  Review  inventory.jsonl
 │                                                           │ │O-004  nessie/SC-002  2026-12-03    │
 │                                                           │ │product=OpenSSH version=9.3         │
 │                                                           │ │                                    │
+│                                                           │ │Provenance                          │
+│                                                           │ │──────────────────────              │
+│                                                           │ │nessie  1 sighting  2026-12-03  SC-…│
+│                                                           │ │                                    │
 │                                                           │ │Related records                     │
 │                                                           │ │───────────────────────────         │
 │                                                           │ │Asset: A-001  web01.example.test    │
 │                                                           │ │Source: nessie/SC-002  O-004        │
-│                                                           │ │                                    │
-│                                                           │ │Identity                            │
-│                                                           │ │────────────────────                │
-│                                                           │ │product: OpenSSH                    │
 ╰───────────────────────────────────────────────────────────╯ ╰────────────────────────────────────╯
 j/k scroll · tab table/inspector · [ ] sections · esc close · ? keys · q quit

@@ -1,34 +1,34 @@
 inventory  Inventory  inventory.jsonl
-1 Review · 2 Inventory · 3 Report · 4 components · temporary: [ assets · ] components · merged browser is sli…
-╭─ Components ─────────────────────────────╮ ╭─ C-001  Apache Tomcat 8.5.62 ─────────────────────────────────╮
-│high  C-001  Apache Tomcat 8.5.62  verifi…│ │Apache Tomcat 8.5.62                                           │
-│C-002  nginx 1.24.1  unverified  software…│ │ID: C-001                                                      │
-│C-003  OpenSSH 9.3  rejected  software · …│ │Type: software                                                 │
-│C-004  Debian 12  verified  os · db01.exa…│ │Place: web01.example.test · tcp/443 Apache Tomcat              │
-│                                          │ │Notes: checked on the version page                             │
-│                                          │ │                                                               │
-│                                          │ │Decision                                                       │
-│                                          │ │────────────────────                                           │
-│                                          │ │State: verified                                                │
-│                                          │ │At: 2026-12-02T09:00:00Z                                       │
-│                                          │ │Note: version page on 443                                      │
-│                                          │ │Verified version: 8.5.62                                       │
-│                                          │ │                                                               │
-│                                          │ │Identity                                                       │
-│                                          │ │────────────────────                                           │
-│                                          │ │product: Apache Tomcat                                         │
-│                                          │ │version: 8.5.62                                                │
-│                                          │ │cpe: cpe:/a:apache:tomcat                                      │
-│                                          │ │                                                               │
-│                                          │ │What each scan saw (1)                                         │
-│                                          │ │──────────────────────────────────                             │
-│                                          │ │O-001  nessie/SC-001  2026-12-01                               │
-│                                          │ │product=Apache Tomcat version=8.5.62 cpe=cpe:/a:apache:tomcat  │
-│                                          │ │high vulnerable  Tomcat information disclosure                 │
-│                                          │ │cve: CVE-2026-0001                                             │
-│                                          │ │fixed in: 8.5.63                                               │
-│                                          │ │script output says 8.5.62                                      │
-│                                          │ │                                                               │
-╰──────────────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────╯
-temporary Inventory: components
-enter inspect · n add · e note · [ assets · ] components · ctrl-r refresh · ? keys · q quit
+1 Review · 2 Inventory · 3 Report · 2 assets · 4 components · 1 service · 0 uncovered · 1 conflict
+╭─ Components · sort id ↑ ─────────────────────────────────────────╮ ╭─ C-001  Apache Tomcat 8.5.62 ─────────╮
+│ID ▲         STATE             SEVE…  PRODUCT   ASSET     PLACE   │ │Apache Tomcat 8.5.62                   │
+│──────────────────────────────────────────────────────────────────│ │ID: C-001                              │
+│    C-001    verified          high   Apache …  web01.e…  web01.e…│ │Type: software                         │
+│    C-002    unverified !             nginx     web01.e…  web01.e…│ │Place: web01.example.test · tcp/443    │
+│    C-003    rejected                 OpenSSH   web01.e…  web01.e…│ │       Apache Tomcat                   │
+│    C-004    verified                 Debian    db01.ex…  db01.ex…│ │Notes: checked on the version page     │
+│                                                                  │ │                                       │
+│                                                                  │ │Decision                               │
+│                                                                  │ │────────────────────                   │
+│                                                                  │ │State: verified                        │
+│                                                                  │ │At: 2026-12-02T09:00:00Z               │
+│                                                                  │ │Note: version page on 443              │
+│                                                                  │ │verified product: Apache Tomcat        │
+│                                                                  │ │verified version: 8.5.62               │
+│                                                                  │ │verified cpe: cpe:/a:apache:tomcat     │
+│                                                                  │ │                                       │
+│                                                                  │ │Evidence (1)                           │
+│                                                                  │ │────────────────────────               │
+│                                                                  │ │O-001  nessie/SC-001  2026-12-01       │
+│                                                                  │ │product=Apache Tomcat version=8.5.62 c…│
+│                                                                  │ │high vulnerable  Tomcat information di…│
+│                                                                  │ │cve: CVE-2026-0001                     │
+│                                                                  │ │fixed in: 8.5.63                       │
+│                                                                  │ │script output says 8.5.62              │
+│                                                                  │ │                                       │
+│                                                                  │ │Provenance                             │
+│                                                                  │ │──────────────────────                 │
+│                                                                  │ │nessie  1 sighting  2026-12-01  SC-001 │
+│                                                                  │ │                                       │
+╰──────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────╯
+j/k scroll · tab table/inspector · [ ] sections · esc close · ? keys · q quit

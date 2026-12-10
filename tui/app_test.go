@@ -57,6 +57,7 @@ func fixtureOutputs(t *testing.T) map[string]Result {
 		"asset get":                         {Stdout: readFixture(t, "assets.jsonl")},
 		"list --kind inventory-service":     {Stdout: readFixture(t, "services.jsonl")},
 		"list --kind inventory-observation": {Stdout: readFixture(t, "observations.jsonl")},
+		"list --kind inventory-scan":        {Stdout: readFixture(t, "scans.jsonl")},
 		"summary":                           {Stdout: readFixture(t, "summary.jsonl")},
 	}
 }
@@ -72,6 +73,7 @@ func fixtureData(t *testing.T) Data {
 		{"assets.jsonl", &data.Assets},
 		{"services.jsonl", &data.Services},
 		{"observations.jsonl", &data.Observations},
+		{"scans.jsonl", &data.Scans},
 		{"summary.jsonl", &data.Summaries},
 	} {
 		if _, err := decodeLines(readFixture(t, step.name), step.into); err != nil {
@@ -133,6 +135,7 @@ func TestLoadUsesThePublicCommands(t *testing.T) {
 		"asset get",
 		"list --kind inventory-service",
 		"list --kind inventory-observation",
+		"list --kind inventory-scan",
 		"summary",
 	}
 	if len(runner.calls) != len(want) {
@@ -149,7 +152,7 @@ func TestLoadUsesThePublicCommands(t *testing.T) {
 	if len(data.SummaryWarnings) != 1 || !strings.Contains(data.SummaryWarnings[0], "unverified component was left out") {
 		t.Errorf("summary warnings = %v", data.SummaryWarnings)
 	}
-	if len(data.Components) != 4 || len(data.Assets) != 2 || len(data.Services) != 1 || len(data.Observations) != 5 || len(data.Summaries) != 2 {
+	if len(data.Components) != 4 || len(data.Assets) != 2 || len(data.Services) != 1 || len(data.Observations) != 5 || len(data.Scans) != 2 || len(data.Summaries) != 2 {
 		t.Fatalf("loaded %d components, %d assets, %d services, %d observations, %d summary rows",
 			len(data.Components), len(data.Assets), len(data.Services), len(data.Observations), len(data.Summaries))
 	}
@@ -207,7 +210,12 @@ func TestViewsGolden(t *testing.T) {
 		file string
 	}{
 		{"Review", func(a *App) { a.switchSpace(SpaceReview) }, "review.golden"},
-		{"Inventory assets", func(a *App) { a.switchView(ViewAssets) }, "inventory-assets.golden"},
+		{"Inventory assets", func(a *App) {
+			a.switchView(ViewAssets)
+			a.inv.expanded["A-001"] = true
+			a.buildInventory()
+			a.selectInventory("A-001")
+		}, "inventory-assets.golden"},
 		{"Inventory components", func(a *App) { a.switchView(ViewComponents) }, "inventory-components.golden"},
 		{"Report", func(a *App) { a.switchView(ViewReport) }, "report.golden"},
 	}
@@ -232,6 +240,17 @@ func TestInspectGolden(t *testing.T) {
 		t.Fatalf("the on-demand inspector is missing:\n%s", text)
 	}
 	checkGolden(t, "review-inspect.golden", screen(a))
+}
+
+func TestInventoryInspectGolden(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.switchView(ViewAssets)
+	a.selectInventory("A-001")
+	a.inspect()
+	if text := screen(a); !strings.Contains(text, "╭─ A-001  web01.example.test") {
+		t.Fatalf("the Inventory inspector is missing:\n%s", text)
+	}
+	checkGolden(t, "inventory-inspect.golden", screen(a))
 }
 
 func TestFormGolden(t *testing.T) {
@@ -362,7 +381,7 @@ func TestBulkVerifyAsksFirstAndNamesEachRevision(t *testing.T) {
 func TestRejectAndVersionCorrection(t *testing.T) {
 	a, runner := newTestApp(t)
 	a.switchView(ViewComponents)
-	a.state().list.Select(1)
+	a.inv.table.Select(1)
 	a.handleAction(ActionSetVersion)
 	if a.form == nil {
 		t.Fatal("set version opened no form")
@@ -384,7 +403,7 @@ func TestRejectAndVersionCorrection(t *testing.T) {
 
 	a, runner = newTestApp(t)
 	a.switchView(ViewComponents)
-	a.state().list.Select(2)
+	a.inv.table.Select(2)
 	a.handleAction(ActionReject)
 	if a.form == nil {
 		t.Fatal("reject opened no form")
@@ -451,7 +470,7 @@ func TestAddAssetAndComponent(t *testing.T) {
 func TestNoteUsesSetWithTheReadRevision(t *testing.T) {
 	a, runner := newTestApp(t)
 	a.switchView(ViewComponents)
-	a.state().list.Select(1)
+	a.inv.table.Select(1)
 	a.handleAction(ActionNote)
 	if a.form == nil || a.form.form.Value(0) != "needs a person" {
 		t.Fatal("note form did not start from the component's note")
@@ -469,6 +488,7 @@ func TestNoteUsesSetWithTheReadRevision(t *testing.T) {
 
 	a, runner = newTestApp(t)
 	a.switchView(ViewAssets)
+	a.selectInventory("A-001")
 	a.handleAction(ActionNote)
 	if a.form == nil {
 		t.Fatal("asset note opened no form")
@@ -488,6 +508,7 @@ func TestNoteUsesSetWithTheReadRevision(t *testing.T) {
 func TestMergeAndSplitAskFirst(t *testing.T) {
 	a, runner := newTestApp(t)
 	a.switchView(ViewAssets)
+	a.selectInventory("A-001")
 	a.handleAction(ActionMerge)
 	if a.form == nil {
 		t.Fatal("merge opened no form")
@@ -511,6 +532,7 @@ func TestMergeAndSplitAskFirst(t *testing.T) {
 
 	a, runner = newTestApp(t)
 	a.switchView(ViewAssets)
+	a.selectInventory("A-001")
 	a.handleAction(ActionSplit)
 	if a.form == nil {
 		t.Fatal("split opened no form")

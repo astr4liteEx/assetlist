@@ -1,0 +1,32 @@
+inventory  Inventory  inventory.jsonl
+1 Review · 2 Inventory · 3 Report · 2 assets · 4 components · 1 service · 0 uncovered · 1 conflict
+╭─ Assets · sort host ↑ ────────────────────────────────────╮ ╭─ A-001  web01.example.test ────────╮
+│ID             HOST / CHILD ▲       COMPONENTS    COVERAGE │ │web01.example.test                  │
+│───────────────────────────────────────────────────────────│ │ID: A-001                           │
+│    ▸ A-002    db01.example.test    1 · 1v 0u 0r  1 sighti…│ │Type: server                        │
+│    ▸ A-001    web01.example.test   3 · 1v 1u 1r  4 sighti…│ │Site: headquarters                  │
+│                                                           │ │Hostname: web01.example.test        │
+│                                                           │ │Aliases: www.example.test           │
+│                                                           │ │IPs: 192.0.2.10                     │
+│                                                           │ │                                    │
+│                                                           │ │                                    │
+│                                                           │ │Coverage                            │
+│                                                           │ │────────────────────                │
+│                                                           │ │Components: 3 · 1 verified · 1      │
+│                                                           │ │            unverified · 1 rejected │
+│                                                           │ │Services: 1                         │
+│                                                           │ │Sightings: 4 sightings              │
+│                                                           │ │Last seen: 2026-12-03               │
+│                                                           │ │Conflicts: 1 component have         │
+│                                                           │ │           disagreeing sources      │
+│                                                           │ │                                    │
+│                                                           │ │Components (3)                      │
+│                                                           │ │──────────────────────────          │
+│                                                           │ │C-001  Apache Tomcat 8.5.62  verifi…│
+│                                                           │ │C-002  nginx 1.24.0  unverified     │
+│                                                           │ │C-003  OpenSSH 9.3  rejected        │
+│                                                           │ │                                    │
+│                                                           │ │Services (1)                        │
+│                                                           │ │────────────────────────            │
+╰───────────────────────────────────────────────────────────╯ ╰────────────────────────────────────╯
+j/k scroll · tab table/inspector · [ ] sections · esc close · ? keys · q quit

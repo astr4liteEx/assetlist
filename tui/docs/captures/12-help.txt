@@ -19,10 +19,10 @@ inventory  Report  inventory.jsonl
            │y  Copy the selected item's text                                                      │
            │Y  Copy the selected item's ID or path                                                │
            │1  Show the Review queue                                                              │
-           │2  Show Inventory (temporary Assets/Components)                                       │
+           │2  Show the Inventory browser                                                         │
            │3  Show Report (temporary)                                                            │
-           │[  Temporary: show assets in Inventory                                                │
-           │]  Temporary: show components in Inventory                                            │
+           │,  Show assets in the Inventory browser                                               │
+           │.  Show components in the Inventory browser                                           │
            │v  Verify the selected components                                                     │
            │s  Correct the version and verify                                                     │
            │r  Reject the selected components                                                     │

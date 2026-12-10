@@ -1,32 +1,32 @@
 inventory  Inventory  inventory.jsonl
-1 Review · 2 Inventory · 3 Report · 2 assets · temporary: [ assets · ] components · merged browser …
-╭─ Assets ─────────────────────────────╮ ╭─ A-001  web01.example.test ─────────────────────────────╮
-│A-001  web01.example.test  server · h…│ │web01.example.test                                       │
-│A-002  db01.example.test  server · he…│ │ID: A-001                                                │
-│                                      │ │Type: server                                             │
-│                                      │ │Site: headquarters                                       │
-│                                      │ │Hostname: web01.example.test                             │
-│                                      │ │Aliases: www.example.test                                │
-│                                      │ │IPs: 192.0.2.10                                          │
-│                                      │ │                                                         │
-│                                      │ │                                                         │
-│                                      │ │Components (3)                                           │
-│                                      │ │──────────────────────────                               │
-│                                      │ │C-001  Apache Tomcat 8.5.62  verified                    │
-│                                      │ │C-002  nginx 1.24.0  unverified                          │
-│                                      │ │C-003  OpenSSH 9.3  rejected                             │
-│                                      │ │                                                         │
-│                                      │ │Services (1)                                             │
-│                                      │ │────────────────────────                                 │
-│                                      │ │SVC-001  tcp/443 Apache Tomcat                           │
-│                                      │ │                                                         │
-│                                      │ │                                                         │
-│                                      │ │                                                         │
-│                                      │ │                                                         │
-│                                      │ │                                                         │
-│                                      │ │                                                         │
-│                                      │ │                                                         │
-│                                      │ │                                                         │
-│                                      │ │                                                         │
-╰──────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────╯
-enter inspect · n add · m merge · S split · e note · [ assets · ] components · ? keys · q quit
+1 Review · 2 Inventory · 3 Report · 2 assets · 4 components · 1 service · 0 uncovered · 1 conflict
+╭─ Assets · sort host ↑ ───────────────────────────────────────────────────────────────────────────╮
+│ID               HOST / CHILD ▲                         COMPONENTS            COVERAGE            │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│    ▸ A-002      db01.example.test                      1 · 1v 0u 0r          1 sighting          │
+│    ▾ A-001      web01.example.test                     3 · 1v 1u 1r          4 sightings         │
+│      C-001      Apache Tomcat 8.5.62                                                             │
+│      C-002      nginx 1.24.0                                                                     │
+│      C-003      OpenSSH 9.3                                                                      │
+│      SVC-001    tcp/443 Apache Tomcat                                                            │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+enter inspect · left/right expand · , assets · . components · t type · / search · f filter · o sort
+· c coverage · n add · m merge · S split · ? keys

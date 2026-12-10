@@ -16,10 +16,10 @@ inventory  Report  inventory.jsonl
            │  copy  Copy the selected item's text                                                 │
            │  copy_ref  Copy the selected item's ID or path                                       │
            │  view_review  Show the Review queue                                                  │
-           │  view_inventory  Show Inventory (temporary Assets/Components)                        │
+           │  view_inventory  Show the Inventory browser                                          │
            │  view_report  Show Report (temporary)                                                │
-           │  inventory_assets  Temporary: show assets in Inventory                               │
-           │  inventory_components  Temporary: show components in Inventory                       │
+           │  inventory_assets  Show assets in the Inventory browser                              │
+           │  inventory_components  Show components in the Inventory browser                      │
            │  verify  Verify the selected components                                              │
            │  set_version  Correct the version and verify                                         │
            │  reject  Reject the selected components                                              │
@@ -28,7 +28,7 @@ inventory  Report  inventory.jsonl
            │  split  Split components from the selected asset                                     │
            │  refresh  Read the inventory again                                                   │
            │  filter  Filter this view by field                                                   │
-           │  search  Quick search the Review queue                                               │
+           │  search  Quick search this list                                                      │
            ╰──────────────────────────────────────────────────────────────────────────────────────╯
 unverified: 1 unverified component was left out; use --include-unverified to include them
 enter run · esc close · type to filter

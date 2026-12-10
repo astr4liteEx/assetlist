@@ -1,32 +1,32 @@
 inventory  Inventory  inventory.jsonl
-1 Review · 2 Inventory · 3 Report · 4 components · temporary: [ assets · ] components · merged brow…
-╭─ Components ─────────────────────────╮ ╭─ C-001  Apache Tomcat 8.5.62 ───────────────────────────╮
-│high  C-001  Apache Tomcat 8.5.62  ve…│ │Apache Tomcat 8.5.62                                     │
-│C-002  nginx 1.24.0  unverified  soft…│ │ID: C-001                                                │
-│C-003  OpenSSH 9.3  rejected  softwar…│ │Type: software                                           │
-│C-004  Debian 12  verified  os · db01…│ │Place: web01.example.test · tcp/443 Apache Tomcat        │
-│                                      │ │Notes: checked on the version page                       │
-│                                      │ │                                                         │
-│                                      │ │Decision                                                 │
-│                                      │ │────────────────────                                     │
-│                                      │ │State: verified                                          │
-│                                      │ │At: 2026-12-02T09:00:00Z                                 │
-│                                      │ │Note: version page on 443                                │
-│                                      │ │Verified version: 8.5.62                                 │
-│                                      │ │                                                         │
-│                                      │ │Identity                                                 │
-│                                      │ │────────────────────                                     │
-│                                      │ │product: Apache Tomcat                                   │
-│                                      │ │version: 8.5.62                                          │
-│                                      │ │cpe: cpe:/a:apache:tomcat                                │
-│                                      │ │                                                         │
-│                                      │ │What each scan saw (1)                                   │
-│                                      │ │──────────────────────────────────                       │
-│                                      │ │O-001  nessie/SC-001  2026-12-01                         │
-│                                      │ │product=Apache Tomcat version=8.5.62 cpe=cpe:/a:apache:t…│
-│                                      │ │high vulnerable  Tomcat information disclosure           │
-│                                      │ │cve: CVE-2026-0001                                       │
-│                                      │ │fixed in: 8.5.63                                         │
-│                                      │ │script output says 8.5.62                                │
-╰──────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────╯
-enter inspect · n add · e note · [ assets · ] components · ctrl-r refresh · ? keys · q quit
+1 Review · 2 Inventory · 3 Report · 2 assets · 4 components · 1 service · 0 uncovered · 1 conflict
+╭─ Components · sort id ↑ ─────────────────────────────────────────────────────────────────────────╮
+│ID ▲         STATE               SEVERITY  PRODUCT         VERSION  ASSET         PLACE           │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│    C-001    verified            high      Apache Tomcat   8.5.62   web01.examp…  web01.example.t…│
+│    C-002    unverified !                  nginx           1.24.0   web01.examp…  web01.example.t…│
+│    C-003    rejected                      OpenSSH         9.3      web01.examp…  web01.example.t…│
+│    C-004    verified                      Debian          12       db01.exampl…  db01.example.te…│
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+enter inspect · , assets · . components · t type · / search · f filter · o sort · c coverage · v
+verify · s version+verify · r reject · e note · ? keys

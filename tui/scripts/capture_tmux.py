@@ -5,10 +5,11 @@ The test builds from this repository into a temporary directory, copies the
 hand-written fixture ``tui/testdata/store.jsonl`` to a private temporary
 inventory, then drives the Review queue: its groups, inspector, field filter,
 selection, bulk verify confirmation and note form. It also captures the
-temporary Inventory placeholders. A second private server opens the same
-records plus two assessments (``tui/testdata/store-report.jsonl``) and
-captures the temporary Report, keyboard/mouse help and palette. A third run
-captures the missing-inventory error. Plain text screenshots are written to
+Inventory browser's asset tree, flat component root, on-demand inspector
+and coverage sheet. A second private server opens the same records plus two
+assessments (``tui/testdata/store-report.jsonl``) and captures the temporary
+Report, keyboard/mouse help and palette. A third run captures the
+missing-inventory error. Plain text screenshots are written to
 ``tui/docs/captures/``; nothing in the workspace or a real inventory is used.
 
 Run it inside the test container, which has Go 1.27 and tmux, from the
@@ -307,15 +308,36 @@ def main():
         wait_for(lambda s: "selected" not in s, "Review after clearing the selection")
 
         tmux.keys("2")
-        screen = expect(["inventory  Inventory  inventory.jsonl", "temporary:",
-                         "╭─ Assets", "A-002  db01.example.test"],
-                        "the temporary Inventory assets view")
+        screen = expect(["inventory  Inventory  inventory.jsonl",
+                         "2 assets · 4 components · 1 service",
+                         "╭─ Assets", "A-002", "db01.example.test", "COMPONENTS"],
+                        "the Inventory asset browser")
+        tmux.keys("j", "Right")
+        screen = expect(["▾ A-001", "C-001", "SVC-001", "tcp/443 Apache Tomcat"],
+                        "the expanded asset tree")
         shot("08-inventory-assets", screen)
-        tmux.keys("]")
+
+        tmux.keys(".")
         screen = expect(["inventory  Inventory  inventory.jsonl", "╭─ Components",
-                         "4 components", "C-002  nginx"],
-                        "the temporary Inventory components view")
+                         "C-001", "Apache Tomcat", "unverified !"],
+                        "the Inventory component root")
+        tmux.keys("Enter")
+        screen = expect(["╭─ C-001  Apache Tomcat 8.5.62", "Decision", "Evidence (1)",
+                         "Provenance"],
+                        "the Inventory component inspector")
         shot("09-inventory-components", screen)
+        tmux.keys("Escape")
+        wait_for(lambda s: "╭─ C-001" not in s and "╭─ Components" in s,
+                 "the component browser after closing the inspector")
+
+        tmux.keys("c")
+        screen = expect(["╭─ Coverage", "Assets: 2", "Components: 4",
+                         "Without sightings:", "SC-002", "depth"],
+                        "the Inventory coverage sheet")
+        shot("10-inventory-coverage", screen)
+        tmux.keys("Escape")
+        wait_for(lambda s: "╭─ Coverage" not in s and "╭─ Components" in s,
+                 "the component browser after closing coverage")
 
         tmux.keys("q")
         deadline = time.time() + args.timeout
@@ -354,19 +376,19 @@ def main():
                          "CVEs: 1 · worst medium", "Unsupported: no",
                          "EoL Date: 2028-06-30", "db01.example.test"],
                         "the temporary Report view")
-        shot("10-report", screen)
+        shot("11-report", screen)
 
         tmux.keys("?")
         screen = expect(["╭─ Keys", "Mouse:", "double-click", "Quit"],
                         "the keyboard and mouse help")
-        shot("11-help", screen)
+        shot("12-help", screen)
         tmux.keys("Escape")
         wait_for(lambda s: "╭─ Keys" not in s and "inventory  Report" in s,
                  "Report after leaving help")
 
         tmux.keys("C-p")
         screen = expect(["╭─ Commands", "verify  Verify"], "the command palette")
-        shot("12-palette", screen)
+        shot("13-palette", screen)
         tmux.keys("Escape")
         wait_for(lambda s: "╭─ Commands" not in s and "inventory  Report" in s,
                  "Report after leaving the palette")
@@ -398,7 +420,7 @@ def main():
         screen = expect(["inventory  Review  absent.jsonl", "The command did not finish",
                          "there is no inventory here"],
                         "the missing-inventory error")
-        shot("13-error-missing-file", screen)
+        shot("14-error-missing-file", screen)
         if (data / "absent.jsonl").exists():
             fail("the error run created an inventory file")
         tmux.keys("Escape")
