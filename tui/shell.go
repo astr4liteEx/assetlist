@@ -438,7 +438,8 @@ func (a *App) reportGeom(width, height int) reviewGeom {
 }
 
 func (a *App) reportTableHeight() int {
-	return max(a.reportGeom(a.width, a.geometry().bodyH).tableH, 3)
+	height := max(a.geometry().bodyH-len(a.reportStatusLines(a.width)), 3)
+	return max(a.reportGeom(a.width, height).tableH, 3)
 }
 
 func (a *App) errorBanner(width int) []string {
@@ -626,7 +627,7 @@ func (a *App) handleMouseClick(msg tea.MouseClickMsg) tea.Cmd {
 	}
 	strip := 0
 	if a.space == SpaceReport {
-		strip = len(a.reportStatusLines(g.tableW))
+		strip = len(a.reportStatusLines(a.width))
 	}
 	innerY := msg.Y - len(lines(a.headerText())) - banner - strip - 1
 	innerX := msg.X - 1

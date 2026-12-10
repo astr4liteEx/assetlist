@@ -90,7 +90,11 @@ func (a *App) detailWidth() int {
 // detailSize is the visible line area of the inspector: width and height
 // inside its border and title.
 func (a *App) detailSize() (int, int) {
-	g := a.inspectGeom(a.width, a.geometry().bodyH)
+	height := a.geometry().bodyH
+	if a.space == SpaceReport {
+		height = max(height-len(a.reportStatusLines(a.width)), 3)
+	}
+	g := a.inspectGeom(a.width, height)
 	return max(g.inspectW-2, 10), max(g.inspectH-2, 1)
 }
 
