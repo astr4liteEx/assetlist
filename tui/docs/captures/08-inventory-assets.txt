@@ -1,24 +1,24 @@
-inventory  Assets  inventory.jsonl
-1 To do · 2 Assets · 3 Components · 4 Report · 2 assets
-╭─ Assets ─────────────────────────────────╮ ╭─ A-002  db01.example.test ────────────────────────────────────╮
-│A-001  web01.example.test  server · headq…│ │db01.example.test                                              │
-│A-002  db01.example.test  server · headqu…│ │ID: A-002                                                      │
+inventory  Inventory  inventory.jsonl
+1 Review · 2 Inventory · 3 Report · 2 assets · temporary: [ assets · ] components · merged browser is slice 2
+╭─ Assets ─────────────────────────────────╮ ╭─ A-001  web01.example.test ───────────────────────────────────╮
+│A-001  web01.example.test  server · headq…│ │web01.example.test                                             │
+│A-002  db01.example.test  server · headqu…│ │ID: A-001                                                      │
 │                                          │ │Type: server                                                   │
 │                                          │ │Site: headquarters                                             │
-│                                          │ │Hostname: db01.example.test                                    │
+│                                          │ │Hostname: web01.example.test                                   │
+│                                          │ │Aliases: www.example.test                                      │
+│                                          │ │IPs: 192.0.2.10                                                │
 │                                          │ │                                                               │
-│                                          │ │IPs: 192.0.2.11                                                │
 │                                          │ │                                                               │
-│                                          │ │Notes: database host                                           │
-│                                          │ │                                                               │
-│                                          │ │Components (1)                                                 │
+│                                          │ │Components (3)                                                 │
 │                                          │ │──────────────────────────                                     │
-│                                          │ │C-004  Debian 12  verified                                     │
+│                                          │ │C-001  Apache Tomcat 8.5.62  verified                          │
+│                                          │ │C-002  nginx 1.24.1  unverified                                │
+│                                          │ │C-003  OpenSSH 9.3  rejected                                   │
 │                                          │ │                                                               │
-│                                          │ │Services (0)                                                   │
+│                                          │ │Services (1)                                                   │
 │                                          │ │────────────────────────                                       │
-│                                          │ │No services are attached to this asset.                        │
-│                                          │ │                                                               │
+│                                          │ │SVC-001  tcp/443 Apache Tomcat                                 │
 │                                          │ │                                                               │
 │                                          │ │                                                               │
 │                                          │ │                                                               │
@@ -31,4 +31,4 @@ inventory  Assets  inventory.jsonl
 │                                          │ │                                                               │
 │                                          │ │                                                               │
 ╰──────────────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────╯
-m merge · S split · n add · e note · f filter · ctrl-f clear · ctrl-r refresh · y/Y copy · ? keys · q quit
+enter inspect · n add · m merge · S split · e note · [ assets · ] components · ? keys · q quit

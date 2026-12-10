@@ -1,0 +1,34 @@
+inventory  Review  inventory.jsonl
+1 Review · 2 Inventory · 3 Report · 2 to decide · 1 conflict · 1 seen again · 3 sightings · 2 selected
+
+
+
+
+
+
+
+
+
+
+
+           ╭─ Verify several components? ─────────────────────────────────────────────────────────╮
+           │Verify 2 components?                                                                  │
+           │  C-002  nginx 1.24.1  web01.example.test                                             │
+           │  C-003  OpenSSH 9.3  web01.example.test                                              │
+           │A note saying how they were checked is asked for next.                                │
+           │                                                                                      │
+           │y or enter: yes · n or esc: no                                                        │
+           ╰──────────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+y or enter yes · n or esc no

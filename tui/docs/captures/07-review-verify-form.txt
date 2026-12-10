@@ -1,5 +1,5 @@
-inventory  To do  inventory.jsonl
-1 To do · 2 Assets · 3 Components · 4 Report · 2 components
+inventory  Review  inventory.jsonl
+1 Review · 2 Inventory · 3 Report · 2 to decide · 1 conflict · 1 seen again · 3 sightings · 2 selected
 
 
 
@@ -13,7 +13,7 @@ inventory  To do  inventory.jsonl
 
 
 
-           ╭─ Verify ─────────────────────────────────────────────────────────────────────────────╮
+           ╭─ Verify 2 components ────────────────────────────────────────────────────────────────╮
            │tab next field · enter run · esc cancel                                               │
            │                                                                                      │
            │› Note: how it was checked:                                                           │

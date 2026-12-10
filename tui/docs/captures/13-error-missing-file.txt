@@ -1,34 +1,33 @@
-inventory  To do  absent.jsonl
-1 To do · 2 Assets · 3 Components · 4 Report · 0 components
-
-
-
-
-
-
-
-
-
-
-
-           ╭─ The command did not finish ─────────────────────────────────────────────────────────╮
-           │reading the inventory                                                                 │
-           │                                                                                      │
-           │component get: inventory: absent.jsonl: there is no inventory here: make one with     │
-           │inventory init, or name one with --file                                               │
-           │                                                                                      │
-           │esc close · j/k scroll                                                                │
-           ╰──────────────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-j/k scroll · esc close
+inventory  Review  absent.jsonl
+1 Review · 2 Inventory · 3 Report · 0 to decide · 0 conflicts · 0 seen again
+The command did not finish · reading the inventory
+component get: inventory: absent.jsonl: there is no inventory here: make one with inventory init, or name
+one with --file
+ctrl-r retry · esc dismiss
+╭─ Review · sort severity ↑ ─────────────────────────────────────────────────────────────────────────────────╮
+│COMPONENT             PRODUCT         TARGET / HOST         STATUS / REASON         COVERAGE    UPDATED     │
+│────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│The inventory could not be read. Fix the problem above, then ctrl-r.                                        │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ctrl-r retry · esc dismiss

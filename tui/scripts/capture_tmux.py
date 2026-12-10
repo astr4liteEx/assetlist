@@ -3,11 +3,12 @@
 
 The test builds from this repository into a temporary directory, copies the
 hand-written fixture ``tui/testdata/store.jsonl`` to a private temporary
-inventory, then drives the To do, Assets and Components views, the help,
-palette and verify states and the missing-inventory error in a detached tmux
-server. A second private server opens the same records plus two assessments
-(``tui/testdata/store-report.jsonl``) and captures the real Report view from
-``inventory summary``. Plain text screenshots are written to
+inventory, then drives the Review queue: its groups, inspector, field filter,
+selection, bulk verify confirmation and note form. It also captures the
+temporary Inventory placeholders. A second private server opens the same
+records plus two assessments (``tui/testdata/store-report.jsonl``) and
+captures the temporary Report, keyboard/mouse help and palette. A third run
+captures the missing-inventory error. Plain text screenshots are written to
 ``tui/docs/captures/``; nothing in the workspace or a real inventory is used.
 
 Run it inside the test container, which has Go 1.27 and tmux, from the
@@ -252,75 +253,69 @@ def main():
 
         tmux.keys("inventory tui --theme terminal", "Enter")
         screen = expect(
-            ["inventory  To do  inventory.jsonl", "1 To do · 2 Assets",
-             "2 components", "╭─ To do", "C-002  nginx"],
-            "the To do view",
+            ["inventory  Review  inventory.jsonl", "1 Review · 2 Inventory · 3 Report",
+             "2 to decide", "╭─ Review", "▾ unverified", "C-002"],
+            "the Review queue",
         )
         if tmux.command() != "inventory-tui":
             fail(f"the TUI is not the foreground command: {tmux.command()!r}")
-        shot("01-todo", screen)
+        shot("01-review", screen)
 
         tmux.keys("j")
-        screen = expect(["╭─ C-003  OpenSSH", "rejected and seen again"],
-                        "the second To do row")
-        shot("02-todo-rejected-row", screen)
+        screen = expect(["╭─ Review", "C-003", "rejected; seen again"],
+                        "the rejected Review row")
+        shot("02-review-rejected-row", screen)
 
         tmux.keys("Enter")
-        screen = wait_for(
-            lambda s: "╭─ C-003  OpenSSH" in s and "To do: rejected and seen again" in s
-            and "╭─ To do" not in s,
-            "the expanded To do row",
-        )
-        shot("03-todo-inspect", screen)
-
+        screen = expect(["╭─ C-003  OpenSSH 9.3", "Decision", "Evidence (1)",
+                         "Evidence"],
+                        "the on-demand inspector")
+        shot("03-review-inspect", screen)
         tmux.keys("Escape")
-        expect(["╭─ To do", "C-003  OpenSSH"], "To do after leaving the detail")
-        tmux.keys("g", "Tab", "j", "j")
-        expect(["╭─ To do", "C-003  OpenSSH"], "the scrolled detail")
-
-        tmux.keys("2")
-        screen = expect(["inventory  Assets  inventory.jsonl", "2 assets", "╭─ Assets"],
-                        "the Assets view")
-        tmux.keys("j")
-        screen = expect(["╭─ A-002  db01.example.test", "database host"],
-                        "the second asset")
-        shot("04-assets", screen)
-
-        tmux.keys("Enter")
-        screen = wait_for(
-            lambda s: "╭─ A-002  db01.example.test" in s and "Components (1)" in s
-            and "╭─ Assets" not in s,
-            "the expanded asset",
-        )
-        shot("05-assets-inspect", screen)
-        tmux.keys("Escape")
-        expect(["╭─ Assets"], "Assets after leaving the detail")
-
-        tmux.keys("3")
-        screen = expect(["inventory  Components  inventory.jsonl", "4 components",
-                         "╭─ Components"],
-                        "the Components view")
-        shot("06-components", screen)
+        wait_for(lambda s: "╭─ C-003  OpenSSH" not in s and "╭─ Review" in s,
+                 "Review after closing the inspector")
 
         tmux.keys("f")
-        expect(["╭─ Filter Components", "Filter"], "the filter form")
-        tmux.literal("nginx")
+        expect(["╭─ Filter Review", "Field filter"], "the Review filter form")
+        tmux.literal("product:nginx")
         tmux.keys("Enter")
-        screen = expect(["filter: nginx", "1 component", "C-002  nginx"],
-                        "the filtered Components view")
-        shot("07-components-filter", screen)
+        screen = expect(["filter: product:nginx", "showing 1", "C-002"],
+                        "the filtered Review queue")
+        shot("04-review-filter", screen)
         tmux.keys("C-f")
-        expect(["4 components"], "Components after clearing the filter")
+        expect(["2 to decide"], "Review after clearing the filter")
 
-        tmux.keys("1")
-        expect(["1 To do · 2 Assets", "╭─ To do"], "To do again")
+        tmux.keys("space", "space")
+        screen = expect(["2 selected", "[x] C-002", "[x] C-003"],
+                        "two selected Review rows")
+        shot("05-review-selection", screen)
+
         tmux.keys("v")
-        screen = expect(["╭─ Verify", "Note: how it was checked"],
-                        "the verify form")
-        shot("12-verify-form", screen)
+        screen = expect(["Verify several components?", "C-002  nginx 1.24.1",
+                         "C-003  OpenSSH 9.3"],
+                        "the bulk verify confirmation")
+        shot("06-review-verify-confirm", screen)
+
+        tmux.keys("y")
+        screen = expect(["╭─ Verify 2 components", "Note: how it was checked"],
+                        "the verify note form")
+        shot("07-review-verify-form", screen)
         tmux.keys("Escape")
-        wait_for(lambda s: "╭─ Verify" not in s and "╭─ To do" in s,
-                 "To do after cancelling the form")
+        wait_for(lambda s: "╭─ Verify" not in s and "Review" in s,
+                 "Review after cancelling the form")
+        tmux.keys("Escape")
+        wait_for(lambda s: "selected" not in s, "Review after clearing the selection")
+
+        tmux.keys("2")
+        screen = expect(["inventory  Inventory  inventory.jsonl", "temporary:",
+                         "╭─ Assets", "A-002  db01.example.test"],
+                        "the temporary Inventory assets view")
+        shot("08-inventory-assets", screen)
+        tmux.keys("]")
+        screen = expect(["inventory  Inventory  inventory.jsonl", "╭─ Components",
+                         "4 components", "C-002  nginx"],
+                        "the temporary Inventory components view")
+        shot("09-inventory-components", screen)
 
         tmux.keys("q")
         deadline = time.time() + args.timeout
@@ -351,31 +346,27 @@ def main():
         tmux.run("set", "-g", "status", "off")
         tmux.run("set", "-g", "exit-empty", "on")
         tmux.keys("inventory tui --theme terminal", "Enter")
-        expect(["inventory  To do  inventory.jsonl", "╭─ To do"], "the report run")
-        tmux.keys("4")
-        screen = expect(["inventory  Report  inventory.jsonl", "2 rows", "╭─ Report",
+        expect(["inventory  Review  inventory.jsonl", "╭─ Review"], "the report run")
+        tmux.keys("3")
+        screen = expect(["inventory  Report  inventory.jsonl",
+                         "temporary: old Report detail", "2 rows", "╭─ Report",
                          "SUM-48edab0a35c2a35a", "Software: Debian",
                          "CVEs: 1 · worst medium", "Unsupported: no",
                          "EoL Date: 2028-06-30", "db01.example.test"],
-                        "the Report view")
-        shot("08-report", screen)
-        tmux.keys("G")
-        screen = expect(["╭─ SUM-b07e1ab9c26c1e93  Apache Tomcat 8.5.62",
-                         "Software: Apache Tomcat", "CVEs: 2 · worst critical",
-                         "2024-03-31", "web01.example.test"],
-                        "the last Report row")
-        shot("09-report-last-row", screen)
+                        "the temporary Report view")
+        shot("10-report", screen)
 
         tmux.keys("?")
-        screen = expect(["╭─ Keys", "List the keys", "Quit"], "the help overlay")
-        shot("10-help", screen)
+        screen = expect(["╭─ Keys", "Mouse:", "double-click", "Quit"],
+                        "the keyboard and mouse help")
+        shot("11-help", screen)
         tmux.keys("Escape")
         wait_for(lambda s: "╭─ Keys" not in s and "inventory  Report" in s,
                  "Report after leaving help")
 
-        tmux.keys("/")
+        tmux.keys("C-p")
         screen = expect(["╭─ Commands", "verify  Verify"], "the command palette")
-        shot("11-palette", screen)
+        shot("12-palette", screen)
         tmux.keys("Escape")
         wait_for(lambda s: "╭─ Commands" not in s and "inventory  Report" in s,
                  "Report after leaving the palette")
@@ -404,7 +395,7 @@ def main():
                  "-c", str(data), "bash", "--norc", "--noprofile")
         tmux.run("set", "-g", "status", "off")
         tmux.keys("inventory tui --file absent.jsonl --theme terminal", "Enter")
-        screen = expect(["inventory  To do  absent.jsonl", "The command did not finish",
+        screen = expect(["inventory  Review  absent.jsonl", "The command did not finish",
                          "there is no inventory here"],
                         "the missing-inventory error")
         shot("13-error-missing-file", screen)

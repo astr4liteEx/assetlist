@@ -1,23 +1,21 @@
-inventory  Assets  inventory.jsonl
-1 To do · 2 Assets · 3 Components · 4 Report · 2 assets
-╭─ A-002  db01.example.test ─────────────────────────────────────────────────────────────────────────────────╮
-│db01.example.test                                                                                           │
-│ID: A-002                                                                                                   │
-│Type: server                                                                                                │
-│Site: headquarters                                                                                          │
-│Hostname: db01.example.test                                                                                 │
+inventory  Review  inventory.jsonl
+1 Review · 2 Inventory · 3 Report · 2 to decide · 1 conflict · 1 seen again · 3 sightings · showing 1 · filte…
+╭─ Review · sort severity ↑ ─────────────────────────────────────────────────────────────────────────────────╮
+│COMPONENT             PRODUCT         TARGET / HOST         STATUS / REASON         COVERAGE    UPDATED     │
+│────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│▾ unverified (1)                                                                                            │
+│    C-002             nginx 1.24.1    web01.example.test    unverified              2 sightin…  2026-12-02  │
 │                                                                                                            │
-│IPs: 192.0.2.11                                                                                             │
 │                                                                                                            │
-│Notes: database host                                                                                        │
 │                                                                                                            │
-│Components (1)                                                                                              │
-│──────────────────────────                                                                                  │
-│C-004  Debian 12  verified                                                                                  │
 │                                                                                                            │
-│Services (0)                                                                                                │
-│────────────────────────                                                                                    │
-│No services are attached to this asset.                                                                     │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
+│                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
 │                                                                                                            │
@@ -31,4 +29,6 @@ inventory  Assets  inventory.jsonl
 │                                                                                                            │
 │                                                                                                            │
 ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-m merge · S split · n add · e note · f filter · ctrl-f clear · ctrl-r refresh · y/Y copy · ? keys · q quit
+filter: product:nginx
+v verify · s version+verify · r reject · e note · space select · V visible · a actions · f filter · / search ·
+o sort · ? keys · q quit

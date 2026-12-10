@@ -1,5 +1,5 @@
 inventory  Report  inventory.jsonl
-1 To do · 2 Assets · 3 Components · 4 Report · 2 rows
+1 Review · 2 Inventory · 3 Report · 2 rows · temporary: old Report detail
            ╭─ Commands ───────────────────────────────────────────────────────────────────────────╮
            │type to filter  /                                                                     │
            │TUI actions                                                                           │
@@ -15,10 +15,11 @@ inventory  Report  inventory.jsonl
            │  back  Leave the expanded item, or Runs                                              │
            │  copy  Copy the selected item's text                                                 │
            │  copy_ref  Copy the selected item's ID or path                                       │
-           │  view_todo  Show the To do view                                                      │
-           │  view_assets  Show the Assets view                                                   │
-           │  view_components  Show the Components view                                           │
-           │  view_report  Show the Report view                                                   │
+           │  view_review  Show the Review queue                                                  │
+           │  view_inventory  Show Inventory (temporary Assets/Components)                        │
+           │  view_report  Show Report (temporary)                                                │
+           │  inventory_assets  Temporary: show assets in Inventory                               │
+           │  inventory_components  Temporary: show components in Inventory                       │
            │  verify  Verify the selected components                                              │
            │  set_version  Correct the version and verify                                         │
            │  reject  Reject the selected components                                              │
@@ -26,9 +27,8 @@ inventory  Report  inventory.jsonl
            │  merge  Merge the selected asset into another                                        │
            │  split  Split components from the selected asset                                     │
            │  refresh  Read the inventory again                                                   │
-           │  filter  Filter this view                                                            │
-           │  clear_filter  Clear this view's filter                                              │
-           │  toggle_select  Select or deselect the row                                           │
+           │  filter  Filter this view by field                                                   │
+           │  search  Quick search the Review queue                                               │
            ╰──────────────────────────────────────────────────────────────────────────────────────╯
 unverified: 1 unverified component was left out; use --include-unverified to include them
 enter run · esc close · type to filter

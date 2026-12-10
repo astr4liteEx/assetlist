@@ -1,5 +1,5 @@
-inventory  Components  inventory.jsonl
-1 To do · 2 Assets · 3 Components · 4 Report · 4 components
+inventory  Inventory  inventory.jsonl
+1 Review · 2 Inventory · 3 Report · 4 components · temporary: [ assets · ] components · merged browser is sli…
 ╭─ Components ─────────────────────────────╮ ╭─ C-001  Apache Tomcat 8.5.62 ─────────────────────────────────╮
 │high  C-001  Apache Tomcat 8.5.62  verifi…│ │Apache Tomcat 8.5.62                                           │
 │C-002  nginx 1.24.1  unverified  software…│ │ID: C-001                                                      │
@@ -30,5 +30,5 @@ inventory  Components  inventory.jsonl
 │                                          │ │script output says 8.5.62                                      │
 │                                          │ │                                                               │
 ╰──────────────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────╯
-v verify · s version+verify · r reject · n add · e note · space select · f filter · ctrl-f clear · ctrl-r
-refresh · y/Y copy · ? keys · q quit
+temporary Inventory: components
+enter inspect · n add · e note · [ assets · ] components · ctrl-r refresh · ? keys · q quit

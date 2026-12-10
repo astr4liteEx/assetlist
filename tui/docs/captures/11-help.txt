@@ -1,9 +1,11 @@
 inventory  Report  inventory.jsonl
-1 To do · 2 Assets · 3 Components · 4 Report · 2 rows
+1 Review · 2 Inventory · 3 Report · 2 rows · temporary: old Report detail
            ╭─ Keys ───────────────────────────────────────────────────────────────────────────────╮
-           │Actions use rpt-tui's key names; slash opens this palette.                            │
+           │Actions use rpt-tui's key names; ctrl-p opens the command palette.                    │
            │                                                                                      │
-           │/, ctrl-p  Open the command palette                                                   │
+           │Mouse: click select · double-click inspect · shift-click range · wheel scroll · heade…│
+           │                                                                                      │
+           │ctrl-p  Open the command palette                                                      │
            │q, ctrl-c  Quit                                                                       │
            │?  List the keys                                                                      │
            │tab  Focus the next panel                                                             │
@@ -16,19 +18,17 @@ inventory  Report  inventory.jsonl
            │esc  Leave the expanded item, or Runs                                                 │
            │y  Copy the selected item's text                                                      │
            │Y  Copy the selected item's ID or path                                                │
-           │1  Show the To do view                                                                │
-           │2  Show the Assets view                                                               │
-           │3  Show the Components view                                                           │
-           │4  Show the Report view                                                               │
+           │1  Show the Review queue                                                              │
+           │2  Show Inventory (temporary Assets/Components)                                       │
+           │3  Show Report (temporary)                                                            │
+           │[  Temporary: show assets in Inventory                                                │
+           │]  Temporary: show components in Inventory                                            │
            │v  Verify the selected components                                                     │
            │s  Correct the version and verify                                                     │
            │r  Reject the selected components                                                     │
            │n  Add an asset or component by hand                                                  │
            │m  Merge the selected asset into another                                              │
            │S  Split components from the selected asset                                           │
-           │ctrl-r  Read the inventory again                                                      │
-           │f  Filter this view                                                                   │
-           │ctrl-f  Clear this view's filter                                                      │
            ╰──────────────────────────────────────────────────────────────────────────────────────╯
 unverified: 1 unverified component was left out; use --include-unverified to include them
 j/k scroll · esc or ? close

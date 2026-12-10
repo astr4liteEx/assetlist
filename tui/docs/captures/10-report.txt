@@ -1,5 +1,5 @@
 inventory  Report  inventory.jsonl
-1 To do · 2 Assets · 3 Components · 4 Report · 2 rows
+1 Review · 2 Inventory · 3 Report · 2 rows · temporary: old Report detail
 ╭─ Report ─────────────────────────────────╮ ╭─ SUM-48edab0a35c2a35a  Debian 12 ─────────────────────────────╮
 │medium  SUM-48edab0a35c2a35a  Debian 12  …│ │Debian 12                                                      │
 │critical  SUM-b07e1ab9c26c1e93  Apache To…│ │unverified: 1 unverified component was left out; use --include…│
@@ -31,4 +31,4 @@ inventory  Report  inventory.jsonl
 │                                          │ │                                                               │
 ╰──────────────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────╯
 unverified: 1 unverified component was left out; use --include-unverified to include them
-read-only report rows · f filter · ctrl-f clear · ctrl-r refresh · y/Y copy · ? keys · q quit
+read-only report rows · ctrl-r refresh · y/Y copy · ? keys · q quit
