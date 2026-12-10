@@ -1,4 +1,4 @@
-module github.com/astr4liteEx/inventory
+module github.com/astr4liteEx/assetlist
 
 go 1.27.0
 

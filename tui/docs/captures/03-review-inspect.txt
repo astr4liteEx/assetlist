@@ -1,4 +1,4 @@
-inventory  Review  inventory.jsonl
+assetlist  Review  assetlist.jsonl
 1 Review · 2 Inventory · 3 Report · 2 to decide · 1 conflict · 1 seen again · 3 sightings
 ╭─ Review · sort severity ↑ ───────────────────────────────────────╮ ╭─ C-003  OpenSSH 9.3 ──────────────────╮
 │COMPONENT         TARGET /…  STATUS / REASON    COVER…  UPDATED   │ │OpenSSH 9.3                            │
@@ -17,17 +17,17 @@ inventory  Review  inventory.jsonl
 │                                                                  │ │                                       │
 │                                                                  │ │Evidence (1)                           │
 │                                                                  │ │────────────────────────               │
-│                                                                  │ │O-004  nessie/SC-002  2026-12-04       │
+│                                                                  │ │O-004  scanparse/SC-002  2026-12-04       │
 │                                                                  │ │product=OpenSSH version=9.3            │
 │                                                                  │ │                                       │
 │                                                                  │ │Provenance                             │
 │                                                                  │ │──────────────────────                 │
-│                                                                  │ │nessie  1 sighting  2026-12-04  SC-002 │
+│                                                                  │ │scanparse  1 sighting  2026-12-04  SC-002 │
 │                                                                  │ │                                       │
 │                                                                  │ │Related records                        │
 │                                                                  │ │───────────────────────────            │
 │                                                                  │ │Asset: A-001  web01.example.test       │
-│                                                                  │ │Source: nessie/SC-002  O-004           │
+│                                                                  │ │Source: scanparse/SC-002  O-004           │
 │                                                                  │ │                                       │
 │                                                                  │ │Identity · current values              │
 ╰──────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────╯

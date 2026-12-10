@@ -11,14 +11,14 @@ import (
 	"github.com/astr4liteEx/chainkit/cli"
 	"github.com/astr4liteEx/chainkit/record"
 
-	"github.com/astr4liteEx/inventory/internal/model"
+	"github.com/astr4liteEx/assetlist/internal/model"
 )
 
 // assetMergeCommand merges the evidence and decisions of one asset into
 // another. The source asset disappears; its sightings and components move.
 func assetMergeCommand() *cobra.Command {
 	cmd := command("merge <source>", "Merge one asset into another and keep the target",
-		"inventory asset merge A-002 --into A-001", record.RoleSink)
+		"assetlist asset merge A-002 --into A-001", record.RoleSink)
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.Flags().String("into", "", "The asset to keep (required)")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -146,7 +146,7 @@ func assetMergeCommand() *cobra.Command {
 // only serve them from one asset to a new one.
 func assetSplitCommand() *cobra.Command {
 	cmd := command("split <asset> <component>...", "Move components to a new asset",
-		"inventory asset split A-001 C-002 C-003 --hostname web02.example.test",
+		"assetlist asset split A-001 C-002 C-003 --hostname web02.example.test",
 		record.RoleSink)
 	cmd.Args = cobra.MinimumNArgs(2)
 	addAssetFlags(cmd)

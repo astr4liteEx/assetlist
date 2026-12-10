@@ -1,4 +1,4 @@
-inventory  Inventory  inventory.jsonl
+assetlist  Inventory  assetlist.jsonl
 1 Review · 2 Inventory · 3 Report · 2 assets · 4 components · 1 service · 0 uncovered · 1 conflict
 ╭─ Components · sort id ↑ ─────────────────────────────────────────────────────────────────────────╮
 │ID ▲         STATE               SEVERITY  PRODUCT         VERSION  ASSET         PLACE           │

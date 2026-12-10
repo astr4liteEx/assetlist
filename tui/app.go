@@ -44,7 +44,7 @@ var viewNames = [...]string{"To do", "Assets", "Components", "Report"}
 const (
 	PanelReview     shared.Panel = "review"
 	PanelTodo       shared.Panel = "todo"
-	PanelInventory  shared.Panel = "inventory"
+	PanelInventory  shared.Panel = "assetlist"
 	PanelAssets     shared.Panel = "assets"
 	PanelComponents shared.Panel = "components"
 	PanelReport     shared.Panel = "report"
@@ -318,7 +318,7 @@ func New(r Runner, theme shared.Theme) *App {
 		bindings: shared.NewBindings(catalog, []shared.Setting{
 			{Action: shared.ActionPalette, Keys: []string{"ctrl-p"}},
 		}, nil),
-		file:         "inventory.jsonl",
+		file:         "assetlist.jsonl",
 		clip:         os.Stdout,
 		width:        80,
 		height:       24,
@@ -1161,7 +1161,7 @@ func (a *App) openPalette() {
 	a.palette = &shared.Palette{
 		Entries: entries,
 		Kinds:   []shared.Kind{shared.TUIActionKind},
-		Prefix:  "inventory",
+		Prefix:  "assetlist",
 	}
 }
 

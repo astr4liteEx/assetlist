@@ -17,20 +17,20 @@ import (
 	"github.com/astr4liteEx/chainkit/cli"
 	"github.com/astr4liteEx/chainkit/record"
 
-	"github.com/astr4liteEx/inventory/internal/model"
-	"github.com/astr4liteEx/inventory/internal/store"
+	"github.com/astr4liteEx/assetlist/internal/model"
+	"github.com/astr4liteEx/assetlist/internal/store"
 )
 
 // Version is a development build's version.
 const Version = "dev"
 
 // DefaultFile is the inventory of the folder a command is run in.
-const DefaultFile = "inventory.jsonl"
+const DefaultFile = "assetlist.jsonl"
 
 // NewTool describes the command once.
 func NewTool() *cli.Tool {
 	t := &cli.Tool{
-		Name:    "inventory",
+		Name:    "assetlist",
 		Summary: "Keep a project's assets, components and the evidence about them in one file",
 		Long: "inventory keeps one project's assets, components, services, scans and\n" +
 			"observations in one local JSON Lines file. It is the file's only writer.\n" +
@@ -49,7 +49,7 @@ func NewTool() *cli.Tool {
 		},
 	}
 	t.Globals = func(root *cobra.Command) {
-		root.PersistentFlags().String("file", "", "The inventory ($INVENTORY_FILE, or ./"+DefaultFile+")")
+		root.PersistentFlags().String("file", "", "The inventory ($ASSETLIST_FILE, or ./"+DefaultFile+")")
 	}
 	return t
 }
@@ -73,7 +73,7 @@ func filePath(cmd *cobra.Command) string {
 	if path, _ := cmd.Flags().GetString("file"); path != "" {
 		return path
 	}
-	if path := os.Getenv("INVENTORY_FILE"); path != "" {
+	if path := os.Getenv("ASSETLIST_FILE"); path != "" {
 		return path
 	}
 	return DefaultFile
@@ -105,7 +105,7 @@ func emitProblem(cmd *cobra.Command, path string, line int, rule, format string,
 func emitProblemAt(cmd *cobra.Command, path string, line int, rule string, level record.Level, format string, a ...any) error {
 	p := record.Problem{
 		Kind: record.KindProblem, SchemaVersion: 1, Path: path, Line: line,
-		Rule: rule, Level: level, Message: fmt.Sprintf(format, a...), Command: "inventory",
+		Rule: rule, Level: level, Message: fmt.Sprintf(format, a...), Command: "assetlist",
 	}
 	if err := record.Emit(cmd.OutOrStdout(), p); err != nil {
 		return err
@@ -114,7 +114,7 @@ func emitProblemAt(cmd *cobra.Command, path string, line int, rule string, level
 	if line > 0 {
 		where = fmt.Sprintf("%s:%d", path, line)
 	}
-	fmt.Fprintf(cmd.ErrOrStderr(), "inventory: %s: %s\n", where, p.Message)
+	fmt.Fprintf(cmd.ErrOrStderr(), "assetlist: %s: %s\n", where, p.Message)
 	return nil
 }
 
@@ -141,7 +141,7 @@ func open(cmd *cobra.Command) (*store.Store, error) {
 		}
 		return nil, cli.Exit(cli.ExitProblems, nil)
 	case !s.Exists:
-		return nil, report(cmd, path, 0, "readable", "there is no inventory here: make one with inventory init, or name one with --file")
+		return nil, report(cmd, path, 0, "readable", "there is no inventory here: make one with assetlist init, or name one with --file")
 	}
 	return s, nil
 }
@@ -226,7 +226,7 @@ func revisionHash(b []byte) string {
 }
 
 func initCommand() *cobra.Command {
-	cmd := command("init", "Make an empty inventory in this folder", "inventory init", record.RoleSink)
+	cmd := command("init", "Make an empty inventory in this folder", "assetlist init", record.RoleSink)
 	cmd.Args = cobra.NoArgs
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		path := filePath(cmd)
@@ -246,10 +246,10 @@ func initCommand() *cobra.Command {
 }
 
 func assetCommand() *cobra.Command {
-	noun := command("asset", "Assets: machines and devices", "inventory asset add --hostname web01 --ip 192.0.2.10")
-	add := command("add", "Add an asset by hand", "inventory asset add --hostname web01 --ip 192.0.2.10", record.RoleSink)
-	get := command("get [<id>...]", "Print assets, all or some", "inventory asset get", "inventory asset get A-001")
-	set := command("set <id> <member> <value>", "Fill in an asset member", "inventory asset set A-001 site headquarters", record.RoleSink)
+	noun := command("asset", "Assets: machines and devices", "assetlist asset add --hostname web01 --ip 192.0.2.10")
+	add := command("add", "Add an asset by hand", "assetlist asset add --hostname web01 --ip 192.0.2.10", record.RoleSink)
+	get := command("get [<id>...]", "Print assets, all or some", "assetlist asset get", "assetlist asset get A-001")
+	set := command("set <id> <member> <value>", "Fill in an asset member", "assetlist asset set A-001 site headquarters", record.RoleSink)
 	merge := assetMergeCommand()
 	split := assetSplitCommand()
 	noun.AddCommand(add, get, set, merge, split)
@@ -349,11 +349,11 @@ func assetCommand() *cobra.Command {
 }
 
 func componentCommand() *cobra.Command {
-	noun := command("component", "Components: operating systems, hardware and software", "inventory component add --type software --asset A-001 --product Apache --version 1.2")
-	add := command("add", "Add a component by hand", "inventory component add --type software --asset A-001 --product Apache --version 1.2", record.RoleSink)
-	get := command("get [<id>...]", "Print components with their computed identity", "inventory component get", "inventory component get --todo", "inventory component get C-001")
-	set := command("set <id> <member> <value>", "Correct one identity member, or a component note", "inventory component set C-001 version 8.5.62", record.RoleSink)
-	unset := command("unset <id> <member>", "Clear one correction or note", "inventory component unset C-001 version", record.RoleSink)
+	noun := command("component", "Components: operating systems, hardware and software", "assetlist component add --type software --asset A-001 --product Apache --version 1.2")
+	add := command("add", "Add a component by hand", "assetlist component add --type software --asset A-001 --product Apache --version 1.2", record.RoleSink)
+	get := command("get [<id>...]", "Print components with their computed identity", "assetlist component get", "assetlist component get --todo", "assetlist component get C-001")
+	set := command("set <id> <member> <value>", "Correct one identity member, or a component note", "assetlist component set C-001 version 8.5.62", record.RoleSink)
+	unset := command("unset <id> <member>", "Clear one correction or note", "assetlist component unset C-001 version", record.RoleSink)
 	verify := verifyCommand()
 	reject := rejectCommand()
 	noun.AddCommand(add, get, set, unset, verify, reject)
@@ -610,7 +610,7 @@ func printComponent(cmd *cobra.Command, s *store.Store, c *model.Record) error {
 }
 
 func listCommand() *cobra.Command {
-	cmd := command("list", "Print every inventory record", "inventory list", "inventory list --kind inventory-component")
+	cmd := command("list", "Print every inventory record", "assetlist list", "assetlist list --kind inventory-component")
 	cmd.Flags().StringArray("kind", nil, "Only these kinds")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if len(args) > 0 {
@@ -638,7 +638,7 @@ func listCommand() *cobra.Command {
 }
 
 func showCommand() *cobra.Command {
-	cmd := command("show <id>", "Print one record with what is derived about it", "inventory show C-001")
+	cmd := command("show <id>", "Print one record with what is derived about it", "assetlist show C-001")
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		s, err := open(cmd)

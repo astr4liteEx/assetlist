@@ -148,7 +148,7 @@ type Source struct {
 	ScanID string `json:"scan_id,omitzero"`
 }
 
-// ScopeEntry is one rpt scope row that names an asset. Ranges have no asset
+// ScopeEntry is one report scope row that names an asset. Ranges have no asset
 // to attach to, so they do not become entries.
 type ScopeEntry struct {
 	Source   string `json:"source"`

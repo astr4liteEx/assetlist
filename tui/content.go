@@ -355,7 +355,7 @@ func (a *App) coverageBody(g geometry) string {
 
 func (a *App) helpLines() []string {
 	var out []string
-	out = append(out, a.theme.Faint("Actions use rpt-tui's key names; ctrl-p opens the command palette."), "")
+	out = append(out, a.theme.Faint("Actions use report-tui's key names; ctrl-p opens the command palette."), "")
 	out = append(out, a.theme.Faint("Mouse: click select · double-click inspect · shift-click range · wheel scroll · header sort · click ▸/▾ to expand"), "")
 	for _, d := range a.catalog {
 		keys := a.bindings.Written(d.Action)

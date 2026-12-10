@@ -3,7 +3,7 @@
 
 The test builds from this repository into a temporary directory, copies the
 hand-written fixture ``tui/testdata/store.jsonl`` to a private temporary
-inventory, then drives the Review queue: its groups, inspector, field filter,
+assetlist, then drives the Review queue: its groups, inspector, field filter,
 selection, bulk verify confirmation and note form. It also captures the
 Inventory browser's asset tree, flat component root, on-demand inspector
 and coverage sheet. A second private server opens the same records plus two
@@ -13,13 +13,13 @@ third run captures the missing-inventory error. Plain text screenshots are writt
 ``tui/docs/captures/``; nothing in the workspace or a real inventory is used.
 
 Run it inside the test container, which has Go 1.27 and tmux, from the
-inventory repository root::
+assetlist repository root::
 
     ../../refactor/box/run tui/scripts/capture_tmux.py
 
 The script fails if a captured screen is missing its expected text, if the
 fixture changes, if the tmux session survives the quit, or if an inventory or
-inventory-tui process is left behind.
+assetlist-tui process is left behind.
 """
 
 import argparse
@@ -90,8 +90,8 @@ def build(work):
     env["GOFLAGS"] = "-p=1"
     (work / "gotmp").mkdir()
     targets = [
-        (REPO, "./cmd/inventory", bindir / "inventory"),
-        (TUI_DIR, "./cmd/inventory-tui", bindir / "inventory-tui"),
+        (REPO, "./cmd/assetlist", bindir / "assetlist"),
+        (TUI_DIR, "./cmd/assetlist-tui", bindir / "assetlist-tui"),
     ]
     for cwd, package, target in targets:
         print(f"capture-tmux: building {target.name}", flush=True)
@@ -154,7 +154,7 @@ def main():
                         default=TUI_DIR / "testdata" / "store-report.jsonl",
                         help="the hand-written fixture with assessments for Report")
     parser.add_argument("--bin-dir", type=Path,
-                        help="use prebuilt inventory and inventory-tui from this directory")
+                        help="use prebuilt inventory and assetlist-tui from this directory")
     parser.add_argument("--width", type=int, default=110)
     parser.add_argument("--height", type=int, default=34)
     parser.add_argument("--timeout", type=float, default=10,
@@ -171,25 +171,25 @@ def main():
     for old in args.captures.glob("[0-9][0-9]-*.txt"):
         old.unlink()
 
-    work = Path(tempfile.mkdtemp(prefix="inventory-tui-capture-"))
+    work = Path(tempfile.mkdtemp(prefix="assetlist-tui-capture-"))
     tmux = None
     try:
         data = work / "data"
         data.mkdir(mode=0o700)
-        store = data / "inventory.jsonl"
+        store = data / "assetlist.jsonl"
         shutil.copyfile(args.fixture, store)
         os.chmod(store, 0o600)
         before = sha256(store)
 
         reportdata = work / "report-data"
         reportdata.mkdir(mode=0o700)
-        report_store = reportdata / "inventory.jsonl"
+        report_store = reportdata / "assetlist.jsonl"
         shutil.copyfile(args.report_fixture, report_store)
         os.chmod(report_store, 0o600)
         report_before = sha256(report_store)
 
         bindir = args.bin_dir.resolve() if args.bin_dir else build(work)
-        bins = (bindir / "inventory", bindir / "inventory-tui")
+        bins = (bindir / "assetlist", bindir / "assetlist-tui")
         for binary in bins:
             if not binary.is_file() or not os.access(binary, os.X_OK):
                 fail(f"not an executable: {binary}")
@@ -210,10 +210,10 @@ def main():
             "TMUX_TMPDIR": str(work / "tmux"),
             "NO_COLOR": "1",
             "TERM": "xterm-256color",
-            "INVENTORY_FILE": "inventory.jsonl",
-            "INVENTORY_BIN": str(bins[0]),
+            "ASSETLIST_FILE": "assetlist.jsonl",
+            "ASSETLIST_BIN": str(bins[0]),
         })
-        socket = f"inventory-tui-{os.getpid()}"
+        socket = f"assetlist-tui-{os.getpid()}"
         tmux = Tmux(socket, env, work)
 
         print("capture-tmux: starting a private tmux server", flush=True)
@@ -252,13 +252,13 @@ def main():
                 return all(word in screen for word in words)
             return wait_for(check, what)
 
-        tmux.keys("inventory tui --theme terminal", "Enter")
+        tmux.keys("assetlist tui --theme terminal", "Enter")
         screen = expect(
-            ["inventory  Review  inventory.jsonl", "1 Review · 2 Inventory · 3 Report",
+            ["inventory  Review  assetlist.jsonl", "1 Review · 2 Inventory · 3 Report",
              "2 to decide", "╭─ Review", "▾ unverified", "C-002"],
             "the Review queue",
         )
-        if tmux.command() != "inventory-tui":
+        if tmux.command() != "assetlist-tui":
             fail(f"the TUI is not the foreground command: {tmux.command()!r}")
         shot("01-review", screen)
 
@@ -308,7 +308,7 @@ def main():
         wait_for(lambda s: "selected" not in s, "Review after clearing the selection")
 
         tmux.keys("2")
-        screen = expect(["inventory  Inventory  inventory.jsonl",
+        screen = expect(["inventory  Inventory  assetlist.jsonl",
                          "2 assets · 4 components · 1 service",
                          "╭─ Assets", "A-002", "db01.example.test", "COMPONENTS"],
                         "the Inventory asset browser")
@@ -318,7 +318,7 @@ def main():
         shot("08-inventory-assets", screen)
 
         tmux.keys(".")
-        screen = expect(["inventory  Inventory  inventory.jsonl", "╭─ Components",
+        screen = expect(["inventory  Inventory  assetlist.jsonl", "╭─ Components",
                          "C-001", "Apache Tomcat", "unverified !"],
                         "the Inventory component root")
         tmux.keys("Enter")
@@ -334,7 +334,7 @@ def main():
         screen = expect(["╭─ Coverage", "Assets: 2", "Components: 4",
                          "Without sightings:", "SC-002", "depth"],
                         "the Inventory coverage sheet")
-        shot("10-inventory-coverage", screen)
+        shot("10-assetlist-coverage", screen)
         tmux.keys("Escape")
         wait_for(lambda s: "╭─ Coverage" not in s and "╭─ Components" in s,
                  "the component browser after closing coverage")
@@ -367,10 +367,10 @@ def main():
         tmux.run("set", "-g", "escape-time", "0")
         tmux.run("set", "-g", "status", "off")
         tmux.run("set", "-g", "exit-empty", "on")
-        tmux.keys("inventory tui --theme terminal", "Enter")
-        expect(["inventory  Review  inventory.jsonl", "╭─ Review"], "the report run")
+        tmux.keys("assetlist tui --theme terminal", "Enter")
+        expect(["inventory  Review  assetlist.jsonl", "╭─ Review"], "the report run")
         tmux.keys("3")
-        screen = expect(["inventory  Report  inventory.jsonl",
+        screen = expect(["inventory  Report  assetlist.jsonl",
                          "2 rows · verified only", "╭─ Report",
                          "SOFTWARE", "VERSION", "CVES", "UNSUPPORTED",
                          "EOL DATE", "AFFECTED ASSETS",
@@ -426,7 +426,7 @@ def main():
                  "-x", str(args.width), "-y", str(args.height),
                  "-c", str(data), "bash", "--norc", "--noprofile")
         tmux.run("set", "-g", "status", "off")
-        tmux.keys("inventory tui --file absent.jsonl --theme terminal", "Enter")
+        tmux.keys("assetlist tui --file absent.jsonl --theme terminal", "Enter")
         screen = expect(["inventory  Review  absent.jsonl", "The command did not finish",
                          "there is no inventory here"],
                         "the missing-inventory error")

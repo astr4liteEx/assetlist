@@ -61,7 +61,7 @@ func (r Result) Message() string {
 
 // Client runs the inventory command as a child process. File is passed as
 // the global --file value when it is set; an empty one means the command's
-// own default and $INVENTORY_FILE.
+// own default and $ASSETLIST_FILE.
 type Client struct {
 	Bin  string
 	File string
@@ -72,7 +72,7 @@ type Client struct {
 func (c Client) Run(ctx context.Context, args []string) Result {
 	bin := c.Bin
 	if bin == "" {
-		bin = "inventory"
+		bin = "assetlist"
 	}
 	full := append([]string(nil), args...)
 	if c.File != "" {
@@ -224,14 +224,14 @@ func appendLine(into any, raw []byte) error {
 }
 
 // BinFromEnv names the inventory binary the TUI should call. The extension
-// host sets INVENTORY_BIN to the absolute executable that dispatched us; a
+// host sets ASSETLIST_BIN to the absolute executable that dispatched us; a
 // standalone run falls back to the name inventory, which ResolveBin finds on
 // PATH.
 func BinFromEnv(getenv func(string) string) string {
-	if bin := strings.TrimSpace(getenv("INVENTORY_BIN")); bin != "" {
+	if bin := strings.TrimSpace(getenv("ASSETLIST_BIN")); bin != "" {
 		return bin
 	}
-	return "inventory"
+	return "assetlist"
 }
 
 // ResolveBin finds the inventory command once at startup and turns it into an
@@ -242,7 +242,7 @@ func BinFromEnv(getenv func(string) string) string {
 func ResolveBin(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		name = "inventory"
+		name = "assetlist"
 	}
 	path := name
 	if !strings.ContainsRune(name, filepath.Separator) {
@@ -281,8 +281,8 @@ func ResolveBin(name string) (string, error) {
 // DefaultFile is the inventory a standalone TUI starts on, matching the
 // command.
 func DefaultFile(getenv func(string) string) string {
-	if path := strings.TrimSpace(getenv("INVENTORY_FILE")); path != "" {
+	if path := strings.TrimSpace(getenv("ASSETLIST_FILE")); path != "" {
 		return path
 	}
-	return "inventory.jsonl"
+	return "assetlist.jsonl"
 }

@@ -1,24 +1,24 @@
 # Importing scans and scope
 
-`inventory import` is how a scan enters a project inventory. It reads chainkit's
-shared `host`, `component`, `service` and `observation` records, rpt's
+`assetlist import` is how a scan enters a project inventory. It reads chainkit's
+shared `host`, `component`, `service` and `observation` records, report's
 `scope` rows, and `assetcycle-assessment` records, from JSON Lines files or
-stdin. It never parses a scanner's XML: the scan tool (`nessie assets` and
-`nessie results`) already does that.
+stdin. It never parses a scanner's XML: the scan tool (`scanparse assets` and
+`scanparse results`) already does that.
 
 ```sh
-{ nessie assets scan.nessus; nessie results scan.nessus; } \
-	| inventory import --scan scan.nessus
-rpt scope get | inventory import
+{ scanparse assets scan.nessus; scanparse results scan.nessus; } \
+	| assetlist import --scan scan.nessus
+report scope get | assetlist import
 ```
 
 One invocation adds one scanner's records for one scan. Name it with
 `--scan`; without it the first input file is the name, or `-` for stdin. A
 stream that names two scanners is two scans and is refused, so a mistake
-cannot hide which source said what. `nessie assets` and `nessie results` for
+cannot hide which source said what. `scanparse assets` and `scanparse results` for
 one scan may arrive in separate invocations: naming the same `--scan` and
 dating them the same joins the same scan record. A second scan of the same
-file on the same day needs a different name. `nessie results` observations
+file on the same day needs a different name. `scanparse results` observations
 carry no `observed_at` of their own, so a results-only import needs `--seen`;
 import the assets and results together, as above, to take the date from the
 hosts.
@@ -94,19 +94,19 @@ sightings; `component get` reports the conflict and shows the newest value.
 
 A scope row that names one host or address seeds an asset, or joins the asset
 that name or address already identifies. It is stored on the asset as a
-`scope` entry with its rpt row ID, host, port and protocol, so the agreement
-and the finding remain joined with provenance. Re-importing the row after rpt
+`scope` entry with its report row ID, host, port and protocol, so the agreement
+and the finding remain joined with provenance. Re-importing the row after report
 reissued its ID updates that entry rather than adding a second one.
 
 A range row (`10.0.1.0/24`) names many machines and cannot seed one asset. The
 accepted six-kind model has no separate scope store, and `scope.csv` remains
-rpt's home for the agreement. Import therefore reports the range row as a
+report's home for the agreement. Import therefore reports the range row as a
 warning and does not store it. Assets are not marked out of scope; that needs a
 scope store and is left for a later decision.
 
 ## Assessments
 
-`assetcycle check` reads components and emits one `assetcycle-assessment`
+`assetcheck check` reads components and emits one `assetcycle-assessment`
 for each. Import stores each one as an `inventory-assessment`: the verdict
 members keep their names, and the assessed identity is the subject component
 plus the asset and service the inventory already knows. An assessment must
@@ -141,7 +141,7 @@ and services it created or filled. Sightings are not printed; read them with
 | `--depth N` | Scan thoroughness, default 1 |
 | `--site NAME` | The site new assets are at, and the only site they may match |
 
-`--file`, `$INVENTORY_FILE` and `./inventory.jsonl` work as for every other
+`--file`, `$ASSETLIST_FILE` and `./assetlist.jsonl` work as for every other
 command. Files are read in order; `-` names stdin once.
 
 ## Fixtures

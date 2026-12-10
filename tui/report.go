@@ -47,7 +47,7 @@ func newReportState() *reportState {
 	}
 }
 
-// SummaryOptions are the explicit preview flags of `inventory summary`. They
+// SummaryOptions are the explicit preview flags of `assetlist summary`. They
 // are off by default, so the Report table stays verified-only until a person
 // turns an option on in the action menu.
 type SummaryOptions struct {

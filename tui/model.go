@@ -141,7 +141,7 @@ type Asset struct {
 	Rev           string       `json:"rev,omitempty"`
 }
 
-// ScopeEntry is one rpt scope row that named the asset.
+// ScopeEntry is one report scope row that named the asset.
 type ScopeEntry struct {
 	Source   string `json:"source,omitempty"`
 	ID       string `json:"id,omitempty"`
@@ -325,7 +325,7 @@ type SummaryProvenance struct {
 }
 
 // SummaryRow is one `inventory-summary` record: a row of the report table.
-// It is read from `inventory summary`, never derived in the interface.
+// It is read from `assetlist summary`, never derived in the interface.
 type SummaryRow struct {
 	Kind          string `json:"kind"`
 	SchemaVersion int    `json:"schema_version"`

@@ -13,7 +13,7 @@ func copyTestdata(t *testing.T, name string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}

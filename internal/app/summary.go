@@ -1,4 +1,4 @@
-// summary.go is `inventory summary`: the verified inventory turned into the
+// summary.go is `assetlist summary`: the verified inventory turned into the
 // report table's rows. It reads the whole inventory, changes nothing and
 // prints one record per product, version and finding.
 package app
@@ -16,7 +16,7 @@ import (
 	"github.com/astr4liteEx/chainkit/cli"
 	"github.com/astr4liteEx/chainkit/record"
 
-	"github.com/astr4liteEx/inventory/internal/model"
+	"github.com/astr4liteEx/assetlist/internal/model"
 )
 
 const (
@@ -36,7 +36,7 @@ type summaryOptions struct {
 // inventory.
 func summaryCommand() *cobra.Command {
 	cmd := command("summary", "Print one report row per product, version and finding",
-		"inventory summary", "inventory summary --include-unverified", record.RoleSource)
+		"assetlist summary", "assetlist summary --include-unverified", record.RoleSource)
 	cmd.Annotations[cli.EmitsAnnotation] = summaryKind + ",problem"
 	cmd.Args = cobra.NoArgs
 	cmd.Flags().Bool("include-unverified", false, "Also print unverified components, for review")

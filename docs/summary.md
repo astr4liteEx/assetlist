@@ -1,12 +1,12 @@
 # From the inventory to the report table
 
-`inventory summary` turns a project inventory into the rows of the report
+`assetlist summary` turns a project inventory into the rows of the report
 table. It reads the whole inventory, changes nothing and works offline: it
-does not call `kb`, `vulnx`, `assetcycle` or any other command. It prints one
+does not call `knowledgebase`, `vulnx`, `assetcheck` or any other command. It prints one
 `inventory-summary` record per table row, followed by any `problem` records.
 
 ```sh
-inventory summary | kb match --type report-finding --emit table
+assetlist summary | knowledgebase match --type report-finding --emit table
 ```
 
 The TUI's Report view reads this command too, with the verified-only default,

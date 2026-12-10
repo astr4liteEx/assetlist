@@ -13,7 +13,7 @@ func writeInventory(t *testing.T, dir string) string {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "inventory")
+	path := filepath.Join(dir, "assetlist")
 	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestResolveBinAcceptsAnAbsolutePathEntry(t *testing.T) {
 	want := writeInventory(t, dir)
 	t.Setenv("PATH", dir)
 
-	got, err := ResolveBin("inventory")
+	got, err := ResolveBin("assetlist")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestResolveBinAcceptsAPathWithSpaces(t *testing.T) {
 	t.Chdir(work)
 	t.Setenv("PATH", "../bin with spaces")
 
-	got, err := ResolveBin("inventory")
+	got, err := ResolveBin("assetlist")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,14 +86,14 @@ func TestResolveBinAcceptsAPathWithSpaces(t *testing.T) {
 
 func TestResolveBinReportsAMissingInventory(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	_, err := ResolveBin("inventory")
+	_, err := ResolveBin("assetlist")
 	if err == nil || !strings.Contains(err.Error(), "not found on PATH") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestResolveBinReportsANonExecutableFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "inventory")
+	path := filepath.Join(t.TempDir(), "assetlist")
 	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -105,23 +105,23 @@ func TestResolveBinReportsANonExecutableFile(t *testing.T) {
 
 func TestClientRunNamesTheFileAndCapturesBothStreams(t *testing.T) {
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "inventory")
+	bin := filepath.Join(dir, "assetlist")
 	script := "#!/bin/sh\nprintf 'args: %s\\n' \"$*\"\nprintf 'the problem\\n' >&2\nexit 3\n"
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	client := Client{Bin: bin, File: "project.inventory.jsonl"}
+	client := Client{Bin: bin, File: "project.assetlist.jsonl"}
 	result := client.Run(context.Background(), []string{"component", "verify", "C-001", "--note", "checked"})
 	if result.Code != 3 || result.Err == nil {
 		t.Fatalf("result = %#v", result)
 	}
-	if !strings.Contains(result.Stdout, "--file project.inventory.jsonl component verify C-001 --note checked") {
+	if !strings.Contains(result.Stdout, "--file project.assetlist.jsonl component verify C-001 --note checked") {
 		t.Errorf("stdout = %q", result.Stdout)
 	}
 	if result.Stderr != "the problem\n" || result.Message() != "the problem" {
 		t.Errorf("stderr = %q, message = %q", result.Stderr, result.Message())
 	}
-	if !strings.Contains(strings.Join(result.Args, " "), "--file project.inventory.jsonl component verify") {
+	if !strings.Contains(strings.Join(result.Args, " "), "--file project.assetlist.jsonl component verify") {
 		t.Errorf("args = %v", result.Args)
 	}
 }
@@ -140,24 +140,24 @@ func TestClientMessageFallsBackToAProblemRecord(t *testing.T) {
 func TestDefaultsComeFromTheEnvironment(t *testing.T) {
 	getenv := func(name string) string {
 		switch name {
-		case "INVENTORY_BIN":
-			return "/step/bin/inventory"
-		case "INVENTORY_FILE":
+		case "ASSETLIST_BIN":
+			return "/step/bin/assetlist"
+		case "ASSETLIST_FILE":
 			return "named.jsonl"
 		}
 		return ""
 	}
-	if got := BinFromEnv(getenv); got != "/step/bin/inventory" {
+	if got := BinFromEnv(getenv); got != "/step/bin/assetlist" {
 		t.Errorf("bin = %q", got)
 	}
 	if got := DefaultFile(getenv); got != "named.jsonl" {
 		t.Errorf("file = %q", got)
 	}
 	empty := func(string) string { return "" }
-	if got := DefaultFile(empty); got != "inventory.jsonl" {
+	if got := DefaultFile(empty); got != "assetlist.jsonl" {
 		t.Errorf("default file = %q", got)
 	}
-	if got := BinFromEnv(empty); got != "inventory" {
+	if got := BinFromEnv(empty); got != "assetlist" {
 		t.Errorf("default bin = %q", got)
 	}
 }

@@ -2,7 +2,7 @@
 
 Status: accepted, 2026-12-09.
 
-This is the stored model for `inventory`, decided before any of phase 6's code
+This is the stored model for `assetlist`, decided before any of phase 6's code
 is written. The command behaviour that follows from it is in steps 6.2-6.5.
 The shared `component` and `observation` kinds come from phase 4; this ADR
 describes how the inventory stores and reads them, not a Go API.
@@ -26,7 +26,7 @@ observations, and separates what a source saw from what a person decided.
 
 ### File and kinds
 
-The inventory is one `inventory.jsonl` file. It stays local client data and
+The inventory is one `assetlist.jsonl` file. It stays local client data and
 is never committed with fixtures. Every line is one record; unknown lines and
 unknown members are preserved. Writes replace the file atomically, and an
 existing revision is never overwritten after somebody else changed it.
@@ -188,7 +188,7 @@ build on them:
 ## Consequences
 
 - Step 6.2 implements this model and its fixtures. Step 6.3 imports shared
-  records and rpt scope records as observations and assets. Step 6.4 adds
+  records and report scope records as observations and assets. Step 6.4 adds
   verification commands and the to-do view. Step 6.5 adds asset merge and
   split on the asset evidence.
 - The repository needs phase 4's shared kinds before the model can be coded

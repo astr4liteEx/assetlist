@@ -99,7 +99,7 @@ func newTestApp(t *testing.T) (*App, *fakeRunner) {
 	runner := &fakeRunner{outputs: fixtureOutputs(t)}
 	a := New(runner, testTheme(t))
 	a.SetSize(100, 32)
-	a.SetFile("inventory.jsonl")
+	a.SetFile("assetlist.jsonl")
 	a.SetClip(&bytes.Buffer{})
 	a.applyLoaded(loadedMsg{data: fixtureData(t)})
 	return a, runner
@@ -251,7 +251,7 @@ func TestInventoryInspectGolden(t *testing.T) {
 	if text := screen(a); !strings.Contains(text, "╭─ A-001  web01.example.test") {
 		t.Fatalf("the Inventory inspector is missing:\n%s", text)
 	}
-	checkGolden(t, "inventory-inspect.golden", screen(a))
+	checkGolden(t, "assetlist-inspect.golden", screen(a))
 }
 
 func TestReportInspectGolden(t *testing.T) {
@@ -286,7 +286,7 @@ func TestFormGolden(t *testing.T) {
 
 func TestErrorGolden(t *testing.T) {
 	a, _ := newTestApp(t)
-	a.applyLoaded(loadedMsg{err: fmt.Errorf("component get: inventory: there is no inventory here: make one with inventory init")})
+	a.applyLoaded(loadedMsg{err: fmt.Errorf("component get: assetlist: there is no inventory here: make one with assetlist init")})
 	checkGolden(t, "error.golden", screen(a))
 }
 
@@ -582,7 +582,7 @@ func TestCommandFailureIsVisible(t *testing.T) {
 	runner := &fakeRunner{outputs: fixtureOutputs(t)}
 	runner.fail = func(args []string) (Result, bool) {
 		if key(args) == "component verify C-002 --if-rev 2222222222222222 --note checked" {
-			return Result{Stderr: "inventory: C-002 changed since it was read; refreshed, try again", Code: 1, Err: fmt.Errorf("exit 1")}, true
+			return Result{Stderr: "assetlist: C-002 changed since it was read; refreshed, try again", Code: 1, Err: fmt.Errorf("exit 1")}, true
 		}
 		return Result{}, false
 	}
@@ -693,7 +693,7 @@ func TestReportRowsShowTheSixColumns(t *testing.T) {
 		}
 	}
 	a.jumpInspectorSection(3)
-	if text = screen(a); !strings.Contains(text, "nessie/SC-001") {
+	if text = screen(a); !strings.Contains(text, "scanparse/SC-001") {
 		t.Errorf("Report provenance lacks its source:\n%s", text)
 	}
 	a.jumpInspectorSection(1)
@@ -766,7 +766,7 @@ func TestReportMarkersAndCounts(t *testing.T) {
 			Targets:    []SummaryTarget{{AssetID: "A-001", ID: "C-001"}},
 			Provenance: SummaryProvenance{Components: []string{"C-001"}},
 			Conflicts: []Conflict{{Member: "version", Sightings: []Sighting{
-				{ObservationID: "O-001", Seen: "2026-12-01", Source: "nessie", Value: "1"},
+				{ObservationID: "O-001", Seen: "2026-12-01", Source: "scanparse", Value: "1"},
 				{ObservationID: "O-002", Seen: "2026-12-02", Source: "scanner", Value: "2"},
 			}}},
 		},
@@ -798,7 +798,7 @@ func TestReportMarkersAndCounts(t *testing.T) {
 	_ = screen(a)
 	a.jumpInspectorSection(5)
 	text = screen(a)
-	for _, want := range []string{"Conflicts (1)", "version", "nessie", "scanner"} {
+	for _, want := range []string{"Conflicts (1)", "version", "scanparse", "scanner"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("conflict inspector lacks %q:\n%s", want, text)
 		}
@@ -1009,7 +1009,7 @@ func TestReportSummaryFailureKeepsBaseData(t *testing.T) {
 	runner.outputs["summary"] = Result{
 		Stdout: `{"kind":"inventory-summary","schema_version":1,"id":"SUM-aaaaaaaaaaaaaaaa","finding":"software","product":"Partial","version":"1","cves":{"total":0},"unsupported":"unknown","eol_date":"","assessment_status":"missing","verified":true,"targets":[{"asset_id":"A-001","id":"C-001"}],"verification":{"state":"verified"},"provenance":{"components":["C-001"]}}` + "\n" +
 			`{"kind":"problem","rule":"assessment","message":"C-002 is verified but its assessment is missing"}` + "\n",
-		Stderr: "inventory: C-002 is verified but its assessment is missing\n",
+		Stderr: "assetlist: C-002 is verified but its assessment is missing\n",
 		Code:   1,
 	}
 	data, warnings, err := loadWith(runner, context.Background(), SummaryOptions{})

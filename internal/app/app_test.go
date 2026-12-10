@@ -125,7 +125,7 @@ func records(t *testing.T, data string) []recordView {
 }
 
 func TestInitAssetAndSet(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	got := runInvoke(t, path, "init")
 	if got.code != 0 {
 		t.Fatalf("init = %d, %q", got.code, got.stderr)
@@ -174,7 +174,7 @@ func TestInitAssetAndSet(t *testing.T) {
 }
 
 func TestComponentLifecycle(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	mustRun(t, path, "init")
 	mustRun(t, path, "asset", "add", "--hostname", "web01.example.test", "--ip", "192.0.2.10")
 
@@ -229,7 +229,7 @@ func TestComponentLifecycle(t *testing.T) {
 }
 
 func TestVerifiedHandAddition(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	mustRun(t, path, "init")
 	mustRun(t, path, "asset", "add", "--hostname", "web01.example.test")
 	got := runInvoke(t, path, "component", "add", "--type", "os", "--asset", "A-001",
@@ -249,7 +249,7 @@ func TestVerifiedHandAddition(t *testing.T) {
 }
 
 func TestMissingInventoryAndEveryInputProblem(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	got := runInvoke(t, path, "asset", "get")
 	if got.code != 1 || !strings.Contains(got.stderr, "there is no inventory here") {
 		t.Fatalf("missing inventory = %d, %q", got.code, got.stderr)
@@ -276,7 +276,7 @@ func TestMissingInventoryAndEveryInputProblem(t *testing.T) {
 }
 
 func TestListShowAndDescribe(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	mustRun(t, path, "init")
 	mustRun(t, path, "asset", "add", "--hostname", "web01.example.test")
 	mustRun(t, path, "component", "add", "--type", "software", "--asset", "A-001", "--product", "nginx", "--version", "1.24")
@@ -330,7 +330,7 @@ func TestListShowAndDescribe(t *testing.T) {
 }
 
 func TestVerifyRejectAndTodo(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	mustRun(t, path, "init")
 	mustRun(t, path, "asset", "add", "--hostname", "web01.example.test", "--ip", "192.0.2.10")
 	mustRun(t, path, "component", "add", "--type", "software", "--asset", "A-001",
@@ -411,7 +411,7 @@ func TestVerifyRejectAndTodo(t *testing.T) {
 }
 
 func TestIfRevRefusesStaleChanges(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	mustRun(t, path, "init")
 	mustRun(t, path, "asset", "add", "--hostname", "web01.example.test")
 	mustRun(t, path, "component", "add", "--type", "software", "--asset", "A-001",
@@ -461,7 +461,7 @@ func TestIfRevRefusesStaleChanges(t *testing.T) {
 }
 
 func TestComponentNoteThroughSet(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	mustRun(t, path, "init")
 	mustRun(t, path, "asset", "add", "--hostname", "web01.example.test")
 	mustRun(t, path, "component", "add", "--type", "software", "--asset", "A-001",
@@ -484,7 +484,7 @@ func TestComponentNoteThroughSet(t *testing.T) {
 
 func TestBulkAddFromFile(t *testing.T) {
 	fixture := filepath.Join("..", "..", "testdata", "bulk-components.jsonl")
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	mustRun(t, path, "init")
 	mustRun(t, path, "asset", "add", "--hostname", "web01.example.test")
 
@@ -510,7 +510,7 @@ func TestBulkAddFromFile(t *testing.T) {
 		t.Fatalf("bulk unverified to-do = %s", got.stdout)
 	}
 
-	verifiedPath := filepath.Join(t.TempDir(), "inventory.jsonl")
+	verifiedPath := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	mustRun(t, verifiedPath, "init")
 	mustRun(t, verifiedPath, "asset", "add", "--hostname", "web01.example.test")
 	got = runInvoke(t, verifiedPath, "component", "add", "--from", fixture, "--verified")

@@ -1,7 +1,7 @@
-inventory  Report  inventory.jsonl
+assetlist  Report  assetlist.jsonl
 1 Review · 2 Inventory · 3 Report · 2 rows · verified only
            ╭─ Keys ───────────────────────────────────────────────────────────────────────────────╮
-           │Actions use rpt-tui's key names; ctrl-p opens the command palette.                    │
+           │Actions use report-tui's key names; ctrl-p opens the command palette.                    │
            │                                                                                      │
            │Mouse: click select · double-click inspect · shift-click range · wheel scroll · heade…│
            │                                                                                      │

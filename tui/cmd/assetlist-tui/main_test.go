@@ -46,7 +46,7 @@ func TestDescribeArguments(t *testing.T) {
 	if has([]string{"--", "--describe"}, "--describe") {
 		t.Fatal("--describe after -- should be a positional argument")
 	}
-	if envOr("INVENTORY_TEST_UNSET", "fallback") != "fallback" {
+	if envOr("ASSETLIST_TEST_UNSET", "fallback") != "fallback" {
 		t.Fatal("envOr fallback")
 	}
 }

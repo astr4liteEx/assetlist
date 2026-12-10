@@ -70,7 +70,7 @@ func (a *App) headerText() string {
 func (a *App) headerFirstLine() string {
 	pathWidth := max(a.width-term.CellWidth(spaceNames[a.space])-14, 4)
 	path := term.Cut(a.file, pathWidth)
-	line := a.theme.Bold("inventory") + "  " + a.theme.Accent(spaceNames[a.space]) + "  " + a.theme.Faint(path)
+	line := a.theme.Bold("assetlist") + "  " + a.theme.Accent(spaceNames[a.space]) + "  " + a.theme.Faint(path)
 	return truncate(line, a.width)
 }
 

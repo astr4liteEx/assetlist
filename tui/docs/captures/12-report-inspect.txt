@@ -1,4 +1,4 @@
-inventory  Report  inventory.jsonl
+assetlist  Report  assetlist.jsonl
 1 Review · 2 Inventory · 3 Report · 2 rows · verified only
 unverified: 1 unverified component was left out; use --include-unverified to include them
 ╭─ Report · sort finding ↑ ────────────────────────────────────────╮ ╭─ SUM-48edab0a35c2a35a  Debian 12 ─────╮
@@ -29,6 +29,6 @@ unverified: 1 unverified component was left out; use --include-unverified to inc
 │                                                                  │ │Provenance (1 components)              │
 │                                                                  │ │─────────────────────────────────────  │
 │                                                                  │ │Components: C-004                      │
-│                                                                  │ │  nessie/SC-001  2026-12-01            │
+│                                                                  │ │  scanparse/SC-001  2026-12-01            │
 ╰──────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────╯
 j/k scroll · tab table/inspector · [ ] sections · esc close · ? keys · q quit

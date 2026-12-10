@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/astr4liteEx/inventory/internal/model"
+	"github.com/astr4liteEx/assetlist/internal/model"
 )
 
 func fixture(t *testing.T, name string) string {
@@ -34,7 +34,7 @@ func copyFixture(t *testing.T, name string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func loadCopy(t *testing.T, name string) *Store {
 }
 
 func TestLoadMissingInventory(t *testing.T) {
-	s, problems, err := Load(filepath.Join(t.TempDir(), "inventory.jsonl"))
+	s, problems, err := Load(filepath.Join(t.TempDir(), "assetlist.jsonl"))
 	if err != nil || len(problems) > 0 || s.Exists {
 		t.Fatalf("Load = %v, %v, Exists %v; want a missing file", err, problems, s.Exists)
 	}
@@ -146,7 +146,7 @@ func TestFixturesMatchADRCaseTable(t *testing.T) {
 }
 
 func TestLoadReportsEveryProblem(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	data := "not json\n" + `{"kind":"inventory-asset","schema_version":1,"id":"A-001","hostname":"web01.example.test"}` + "\n" + "[]\n"
 	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
@@ -185,7 +185,7 @@ func TestLoadRejectsDuplicateAndBrokenReferences(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "inventory.jsonl")
+			path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 			if err := os.WriteFile(path, []byte(c.line+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -286,7 +286,7 @@ func TestObservationsAreAppendOnly(t *testing.T) {
 }
 
 func TestIDsAreNotReused(t *testing.T) {
-	s, problems, err := Load(filepath.Join(t.TempDir(), "inventory.jsonl"))
+	s, problems, err := Load(filepath.Join(t.TempDir(), "assetlist.jsonl"))
 	if err != nil || len(problems) > 0 {
 		t.Fatalf("Load = %v, %#v", err, problems)
 	}
@@ -305,7 +305,7 @@ func TestIDsAreNotReused(t *testing.T) {
 }
 
 func TestSaveCreatesAPrivateFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	s, _, err := Load(path)
 	if err != nil {
 		t.Fatal(err)

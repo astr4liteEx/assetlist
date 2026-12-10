@@ -1,4 +1,4 @@
-inventory  Review  inventory.jsonl
+assetlist  Review  assetlist.jsonl
 1 Review · 2 Inventory · 3 Report · 2 selected · 2 to decide · 1 conflict · 1 seen again · 3 sightings
 
 

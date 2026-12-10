@@ -1,4 +1,4 @@
-module github.com/astr4liteEx/inventory/tui
+module github.com/astr4liteEx/assetlist/tui
 
 go 1.27.0
 

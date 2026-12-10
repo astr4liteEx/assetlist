@@ -17,7 +17,7 @@ if tracked_ignored=$(git ls-files -ci --exclude-standard) && [ -n "$tracked_igno
 	fail "ignored files are tracked"
 fi
 
-private='(^|/)(inventory\.jsonl|[^/]*\.inventory\.jsonl|\.env(\..*)?|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|key|p12|pfx|sqlite|sqlite3|db))$|(^|/)(bin|dist)/'
+private='(^|/)(inventory\.jsonl|assetlist\.jsonl|[^/]*\.(inventory|assetlist)\.jsonl|\.env(\..*)?|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|key|p12|pfx|sqlite|sqlite3|db))$|(^|/)(bin|dist)/'
 if private_files=$(git ls-files | grep -E "$private") && [ -n "$private_files" ]; then
 	printf '%s\n' "$private_files" >&2
 	fail "client data, credentials or build output would be published"
@@ -33,7 +33,7 @@ if paths=$(git grep -I -n -E '(/home/[[:alnum:]_.-]+/|~/\.projects/)' -- .); the
 	fail "a private workspace path is tracked"
 fi
 
-for pattern in 'inventory.jsonl' '*.inventory.jsonl'; do
+for pattern in 'assetlist.jsonl' '*.assetlist.jsonl'; do
 	grep -Fxq "$pattern" .gitignore || fail ".gitignore does not ignore $pattern"
 done
 
@@ -56,8 +56,8 @@ grep -q '^### Verification' "$adr" || fail "the ADR has no verification section"
 grep -q 'scripts/check.sh' AGENTS.md || fail "AGENTS.md does not name scripts/check.sh"
 grep -q -- '--coverage filtered' docs/import.md || fail "docs/import.md does not explain filtered coverage"
 grep -q 'append-only' docs/import.md || fail "docs/import.md does not keep sightings append-only"
-grep -q 'scope' docs/import.md || fail "docs/import.md does not cover rpt scope rows"
-grep -q 'inventory summary' README.md || fail "README.md does not name inventory summary"
+grep -q 'scope' docs/import.md || fail "docs/import.md does not cover report scope rows"
+grep -q 'assetlist summary' README.md || fail "README.md does not name assetlist summary"
 
 echo "== summary schema"
 PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
@@ -140,7 +140,7 @@ else
 fi
 
 if [ -f tui/go.mod ]; then
-	echo "== inventory tui"
+	echo "== assetlist tui"
 	if [ -f tui/scripts/capture_tmux.py ]; then
 		python3 tui/scripts/capture_tmux.py --help >/dev/null
 	fi

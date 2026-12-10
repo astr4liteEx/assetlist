@@ -15,8 +15,8 @@ import (
 	"github.com/astr4liteEx/chainkit/cli"
 	"github.com/astr4liteEx/chainkit/record"
 
-	"github.com/astr4liteEx/inventory/internal/model"
-	"github.com/astr4liteEx/inventory/internal/store"
+	"github.com/astr4liteEx/assetlist/internal/model"
+	"github.com/astr4liteEx/assetlist/internal/store"
 )
 
 // identityFlag is one identity member a command can correct.
@@ -87,7 +87,7 @@ func overridesFromFlags(cmd *cobra.Command) (map[string]any, error) {
 // freezes it in the verification.
 func verifyCommand() *cobra.Command {
 	cmd := command("verify <id>...", "Confirm a component's exact identity",
-		"inventory component verify C-001 --note \"checked the version page\"", record.RoleSink)
+		"assetlist component verify C-001 --note \"checked the version page\"", record.RoleSink)
 	cmd.Args = cobra.MinimumNArgs(1)
 	cmd.Flags().String("note", "", "How it was checked (required)")
 	addIdentityFlags(cmd)
@@ -149,7 +149,7 @@ func verifyCommand() *cobra.Command {
 // deletes the component, so a later scan cannot present it as new.
 func rejectCommand() *cobra.Command {
 	cmd := command("reject <id>...", "Mark a component as not real or not wanted",
-		"inventory component reject C-009 --note \"removed, stale registry entry\"", record.RoleSink)
+		"assetlist component reject C-009 --note \"removed, stale registry entry\"", record.RoleSink)
 	cmd.Args = cobra.MinimumNArgs(1)
 	cmd.Flags().String("note", "", "How it was checked (required)")
 	addIfRev(cmd)

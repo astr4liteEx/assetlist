@@ -19,7 +19,7 @@ import (
 
 	"github.com/astr4liteEx/chainkit/record"
 
-	"github.com/astr4liteEx/inventory/internal/model"
+	"github.com/astr4liteEx/assetlist/internal/model"
 )
 
 const (

@@ -1,5 +1,5 @@
-// import.go is `inventory import`: it turns chainkit's shared host, component,
-// service and observation records, and rpt's scope rows, into one project
+// import.go is `assetlist import`: it turns chainkit's shared host, component,
+// service and observation records, and report's scope rows, into one project
 // inventory. It reads all of its input before writing, appends sightings and
 // never changes a person's decision.
 package app
@@ -25,8 +25,8 @@ import (
 	"github.com/astr4liteEx/chainkit/cli"
 	ckrecord "github.com/astr4liteEx/chainkit/record"
 
-	"github.com/astr4liteEx/inventory/internal/model"
-	"github.com/astr4liteEx/inventory/internal/store"
+	"github.com/astr4liteEx/assetlist/internal/model"
+	"github.com/astr4liteEx/assetlist/internal/store"
 )
 
 // importOptions are the flags that describe the one scan this invocation
@@ -53,7 +53,7 @@ type importRecord struct {
 	assessment *assessmentRow
 }
 
-// assessmentRow is one assetcycle assessment. The verifier maps it onto the
+// assessmentRow is one assetcheck assessment. The verifier maps it onto the
 // inventory's own assessment kind; only the members the mapping needs are
 // typed, so a newer checker's extra members are ignored.
 type assessmentRow struct {
@@ -69,7 +69,7 @@ type assessmentRow struct {
 	AssessedAt    string              `json:"assessed_at"`
 }
 
-// scopeRow is rpt's scope record. Only the members import needs are typed;
+// scopeRow is report's scope record. Only the members import needs are typed;
 // scope.csv's other columns and unknown members are ignored.
 type scopeRow struct {
 	Kind          string                    `json:"kind"`
@@ -94,11 +94,11 @@ func (r *readImport) problem(cmd *cobra.Command, path string, line int, rule, fo
 	_ = emitProblem(cmd, path, line, rule, format, a...)
 }
 
-// importCommand merges shared scanner records and rpt scope rows into the
+// importCommand merges shared scanner records and report scope rows into the
 // inventory. A scan import creates one scan; the flags describe it.
 func importCommand() *cobra.Command {
-	cmd := command("import [<file>...]", "Import shared scanner records and rpt scope rows",
-		"nessie assets scan.nessus | inventory import --scan scan.nessus", ckrecord.RoleSink)
+	cmd := command("import [<file>...]", "Import shared scanner records and report scope rows",
+		"scanparse assets scan.nessus | assetlist import --scan scan.nessus", ckrecord.RoleSink)
 	cmd.Flags().String("scan", "", "The scan's file or name; defaults to the input file")
 	cmd.Flags().String("scanner", "", "The scanner's name when the records leave it out")
 	cmd.Flags().String("seen", "", "The date the scan saw things (YYYY-MM-DD); defaults to the records' observed_at")
@@ -128,7 +128,7 @@ func runImport(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if read.errors > 0 {
-		fmt.Fprintln(cmd.ErrOrStderr(), "inventory: nothing was imported")
+		fmt.Fprintln(cmd.ErrOrStderr(), "assetlist: nothing was imported")
 		return cli.Exit(cli.ExitProblems, nil)
 	}
 	if len(read.records) == 0 {
@@ -139,7 +139,7 @@ func runImport(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if plan.errors > 0 {
-		fmt.Fprintln(cmd.ErrOrStderr(), "inventory: nothing was imported")
+		fmt.Fprintln(cmd.ErrOrStderr(), "assetlist: nothing was imported")
 		return cli.Exit(cli.ExitProblems, nil)
 	}
 	if err := s.Save(); err != nil {
@@ -430,9 +430,9 @@ func checkScope(s *scopeRow) string {
 	return ""
 }
 
-// checkAssessment checks the assetcycle kind before its identity is mapped
+// checkAssessment checks the assetcheck kind before its identity is mapped
 // onto the inventory's assessment kind. An assessment must name the
-// inventory component it judged; a shared component without that ID cannot
+// assetlist component it judged; a shared component without that ID cannot
 // be attached.
 func checkAssessment(a *assessmentRow) string {
 	if a.Kind != "assetcycle-assessment" {
@@ -442,7 +442,7 @@ func checkAssessment(a *assessmentRow) string {
 		return fmt.Sprintf("schema version %d is not known to this version", a.SchemaVersion)
 	}
 	if a.SubjectID == "" {
-		return "assessment has no subject_id naming the inventory component it judged"
+		return "assessment has no subject_id naming the assetlist component it judged"
 	}
 	if a.Subject == nil {
 		return "assessment has no subject component"
@@ -752,7 +752,7 @@ func parseDate(s string) (time.Time, bool) {
 
 // scanRecord finds the scan this input belongs to, or adds a new one. The
 // identity is the scanner, file, date, coverage and depth. The start and end
-// times are evidence, not identity: `nessie assets` and `nessie results` for
+// times are evidence, not identity: `scanparse assets` and `scanparse results` for
 // one scan arrive in separate invocations and must join the same scan record.
 // Re-importing the same scan appends nothing. A second scan of the same file
 // on the same day is named differently with --scan.
@@ -1153,7 +1153,7 @@ func (p *plan) componentObservation(part *model.Record, c *ckrecord.Component) (
 	return o, true
 }
 
-// importAssessment stores one assetcycle verdict as the inventory's own
+// importAssessment stores one assetcheck verdict as the inventory's own
 // assessment. The verdict fields need no translation; the assessed identity
 // is the shared component's identity plus the asset and service it belongs
 // to, which the shared component does not carry.
@@ -1393,7 +1393,7 @@ func (p *plan) findService(assetID string, port int, protocol string) *model.Rec
 	return nil
 }
 
-// importScope seeds or joins an asset from one rpt scope row. A range names
+// importScope seeds or joins an asset from one report scope row. A range names
 // many machines and has no asset of its own; the scope file remains its home.
 func (p *plan) importScope(r importRecord) {
 	row := r.scope
@@ -1411,7 +1411,7 @@ func (p *plan) importScope(r importRecord) {
 	if asset == nil {
 		return
 	}
-	entry := model.ScopeEntry{Source: "rpt", ID: row.ID, Host: row.Host, Port: row.Port, Protocol: row.Protocol}
+	entry := model.ScopeEntry{Source: "report", ID: row.ID, Host: row.Host, Port: row.Port, Protocol: row.Protocol}
 	next := asset.Clone()
 	next.Scope = mergeScopeEntries(next.Scope, []model.ScopeEntry{entry})
 	if !sameRecord(asset, next) {

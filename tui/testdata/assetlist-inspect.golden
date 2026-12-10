@@ -1,4 +1,4 @@
-inventory  Inventory  inventory.jsonl
+assetlist  Inventory  assetlist.jsonl
 1 Review · 2 Inventory · 3 Report · 2 assets · 4 components · 1 service · 0 uncovered · 1 conflict
 ╭─ Assets · sort host ↑ ────────────────────────────────────╮ ╭─ A-001  web01.example.test ────────╮
 │ID             HOST / CHILD ▲       COMPONENTS    COVERAGE │ │web01.example.test                  │

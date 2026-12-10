@@ -1,4 +1,4 @@
-inventory  Report  inventory.jsonl
+assetlist  Report  assetlist.jsonl
 ╭─ Report · sort finding ↑ ──────────────────────╮
 │SOFTWARE       VERSION   CVES    AFFECTED ASSETS│
 │────────────────────────────────────────────────│

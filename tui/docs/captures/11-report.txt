@@ -1,4 +1,4 @@
-inventory  Report  inventory.jsonl
+assetlist  Report  assetlist.jsonl
 1 Review · 2 Inventory · 3 Report · 2 rows · verified only
 unverified: 1 unverified component was left out; use --include-unverified to include them
 ╭─ Report · sort finding ↑ ──────────────────────────────────────────────────────────────────────────────────╮

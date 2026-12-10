@@ -29,7 +29,7 @@ func mustImportFixture(t *testing.T, inventory, name string, args ...string) res
 
 func newInventory(t *testing.T) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	mustRun(t, path, "init")
 	return path
 }
@@ -443,7 +443,7 @@ func TestImportUpstreamProblemsAreAtomic(t *testing.T) {
 	if got.code != 1 {
 		t.Fatalf("upstream error = %d, want 1", got.code)
 	}
-	if !strings.Contains(got.stdout, `"level":"error"`) || !strings.Contains(got.stdout, `"command":"nessie"`) {
+	if !strings.Contains(got.stdout, `"level":"error"`) || !strings.Contains(got.stdout, `"command":"scanparse"`) {
 		t.Fatalf("the upstream error record was not passed on: %s", got.stdout)
 	}
 	after, err := os.ReadFile(inventory)
@@ -574,7 +574,7 @@ type assessmentView struct {
 
 // TestImportAssetcycleAssessment maps the checker's own kind onto the
 // inventory's assessment kind, keeping the judged identity and attaching it
-// to the inventory component named by subject_id.
+// to the assetlist component named by subject_id.
 func TestImportAssetcycleAssessment(t *testing.T) {
 	inventory := newInventory(t)
 	mustImportFixture(t, inventory, "scan-newer")

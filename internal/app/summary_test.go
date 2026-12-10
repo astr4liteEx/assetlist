@@ -219,7 +219,7 @@ func TestSummaryIncludeUnverified(t *testing.T) {
 }
 
 func TestSummaryEmptyStoreAndReadProblems(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "inventory.jsonl")
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	mustRun(t, path, "init")
 	got := runInvoke(t, path, "summary")
 	if got.code != 0 || strings.TrimSpace(got.stdout) != "" || strings.TrimSpace(got.stderr) != "" {

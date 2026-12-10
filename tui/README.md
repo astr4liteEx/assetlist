@@ -1,8 +1,8 @@
 # inventory/tui
 
 The inventory's terminal interface. It is a separate Go module
-(`github.com/astr4liteEx/inventory/tui`) because it draws with Bubble Tea and
-`chainkit/tui`, while the `inventory` command stays small.
+(`github.com/astr4liteEx/assetlist/tui`) because it draws with Bubble Tea and
+`chainkit/tui`, while the `assetlist` command stays small.
 
 It reads only through the inventory's public commands (`component get`,
 `asset get`, `list --kind ...`, `summary`) and changes the file only by
@@ -15,21 +15,21 @@ file.
 ## Build and run
 
 ```sh
-go build -o ../../bin/inventory-tui ./cmd/inventory-tui
+go build -o ../../bin/assetlist-tui ./cmd/assetlist-tui
 # from the inventory repository, with an absolute bin directory on PATH:
-PATH="$PWD/../bin:$PATH" inventory tui
+PATH="$PWD/../bin:$PATH" assetlist tui
 # or standalone:
-../bin/inventory-tui --file ./inventory.jsonl --theme terminal
+../bin/assetlist-tui --file ./assetlist.jsonl --theme terminal
 ```
 
-`inventory tui` uses the extension protocol: the host finds
-`inventory-tui` on `PATH`, reads its `--describe` answer and passes
-`INVENTORY_BIN`, `INVENTORY_FILE` and the global flags through.
+`assetlist tui` uses the extension protocol: the host finds
+`assetlist-tui` on `PATH`, reads its `--describe` answer and passes
+`ASSETLIST_BIN`, `ASSETLIST_FILE` and the global flags through.
 
-Flags: `--file` (defaults to `$INVENTORY_FILE` or `./inventory.jsonl`),
+Flags: `--file` (defaults to `$ASSETLIST_FILE` or `./assetlist.jsonl`),
 `--theme` (`charm`, `terminal`, `light`, or a file under
 `$XDG_CONFIG_HOME/inventory/themes/`), and `--inventory` (the command to run,
-defaults to `$INVENTORY_BIN` or `inventory` on `PATH`). At startup it resolves
+defaults to `$ASSETLIST_BIN` or `assetlist` on `PATH`). At startup it resolves
 that command to an absolute executable path, so a relative `PATH` entry and a
 path containing spaces both work; if it cannot be found or executed, the TUI
 prints a clear error and exits before drawing. Colour follows `NO_COLOR`, `TERM`
@@ -116,7 +116,7 @@ support, assessment, coverage or EoL year; `f` filters by `software:`,
 search. The table stays on the command's verified-only default. `a` exposes
 explicit scope actions to include unverified, allow stale or missing
 assessments, or include not-seen components; each action re-runs only
-`inventory summary` with that flag and the header names the active scope.
+`assetlist summary` with that flag and the header names the active scope.
 
 `enter` or a double click opens the on-demand provenance inspector: the six
 values and stable ID, verification and decisions, assessment provenance,
@@ -187,7 +187,7 @@ The module needs the two local replaces `../../chainkit` and
 the hand-written [testdata/store.jsonl](testdata/store.jsonl) copied to a
 temporary 0600 inventory. A second fixture with two assessments
 ([testdata/store-report.jsonl](testdata/store-report.jsonl)) supplies the
-verified `inventory summary` rows and their provenance. It builds both commands
+verified `assetlist summary` rows and their provenance. It builds both commands
 in a temporary directory and shows the Review groups, inspector, field filter,
 selection, bulk confirmation and note form; the Inventory asset tree, component
 root, inspector and coverage sheet; the Report table and provenance inspector,

@@ -1,10 +1,10 @@
-# inventory
+# assetlist
 
 Keep one project's assets, the things that run on them, and the evidence about
 them in a single local JSON Lines file. The inventory is client data: it never
 leaves the project unless a person exports it.
 
-This repository is the phase 6 rebuild. It starts from the `inventory` parts of
+This repository is the phase 6 rebuild. It starts from the `assetlist` parts of
 the `cross-tool-plugins` snapshot and is being moved onto
 chainkit shared kinds and packages. The proof stays in
 `cross-tool-plugins` until this repository is ready.
@@ -13,7 +13,7 @@ The stored model is decided in
 [docs/adr/0001-stored-model.md](docs/adr/0001-stored-model.md): one component
 kind, source sightings kept apart from the person's decisions, and
 verification on the component. Step 6.2 implements that model, the
-`inventory.jsonl` store and the basic commands; verification is in step 6.4,
+`assetlist.jsonl` store and the basic commands; verification is in step 6.4,
 merging and splitting are in 6.5, and importing shared records and scope is
 in 6.3.
 
@@ -24,33 +24,33 @@ output belong here.
 
 ## Basic commands
 
-`--file <path>`, `$INVENTORY_FILE`, or `./inventory.jsonl` names the store.
+`--file <path>`, `$ASSETLIST_FILE`, or `./assetlist.jsonl` names the store.
 The file is created private (0600), written atomically, and never overwritten
 after another command changed it.
 
 ```sh
-inventory init
-rpt scope get | inventory import
-{ nessie assets scan.nessus; nessie results scan.nessus; } \
-	| inventory import --scan scan.nessus
-inventory asset add --hostname web01.example.test --ip 192.0.2.10 --type server
-inventory asset get
-inventory asset set A-001 site headquarters
-inventory asset merge A-002 --into A-001
-inventory asset split A-001 C-002 C-003 --hostname web02.example.test --ip 192.0.2.11
-inventory component add --type software --asset A-001 \
+assetlist init
+report scope get | assetlist import
+{ scanparse assets scan.nessus; scanparse results scan.nessus; } \
+	| assetlist import --scan scan.nessus
+assetlist asset add --hostname web01.example.test --ip 192.0.2.10 --type server
+assetlist asset get
+assetlist asset set A-001 site headquarters
+assetlist asset merge A-002 --into A-001
+assetlist asset split A-001 C-002 C-003 --hostname web02.example.test --ip 192.0.2.11
+assetlist component add --type software --asset A-001 \
 	--product "Apache Tomcat" --version 8.5.62 --cpe cpe:/a:apache:tomcat
-inventory component get C-001
-inventory component get --todo
-inventory component verify C-001 --note "version page on 8080"
-inventory component verify C-001 --version 8.5.63 --note "vendor advisory"
-inventory component reject C-009 --note "removed, stale registry entry"
-inventory component set C-001 version 8.5.63
-inventory component unset C-001 version
-inventory component set C-001 notes "rack 2, checked with the owner"
-inventory summary
-inventory list --kind inventory-observation
-inventory show C-001
+assetlist component get C-001
+assetlist component get --todo
+assetlist component verify C-001 --note "version page on 8080"
+assetlist component verify C-001 --version 8.5.63 --note "vendor advisory"
+assetlist component reject C-009 --note "removed, stale registry entry"
+assetlist component set C-001 version 8.5.63
+assetlist component unset C-001 version
+assetlist component set C-001 notes "rack 2, checked with the owner"
+assetlist summary
+assetlist list --kind inventory-observation
+assetlist show C-001
 ```
 
 A hand-added component is verified by default; `--unverified` leaves it for
@@ -65,13 +65,13 @@ observations and the stored decision, never stored itself.
 
 A command that changes one named record also takes `--if-rev <rev>`: pass the
 record's printed `rev` to refuse the change if the record changed since it was
-read. `inventory-tui` uses this for verification, rejection and version
+read. `assetlist-tui` uses this for verification, rejection and version
 corrections.
 
-`inventory import` merges shared `host`, `component`, `service` and
-`observation` records and rpt `scope` rows. One invocation is one scan:
+`assetlist import` merges shared `host`, `component`, `service` and
+`observation` records and report `scope` rows. One invocation is one scan:
 `--scan` names it, `--seen` supplies a date when the records have no
-`observed_at` (the same name and date join `nessie assets` and `nessie
+`observed_at` (the same name and date join `scanparse assets` and `scanparse
 results` for one scan), `--coverage filtered` stops a partial scan proving
 absence, and
 `--depth` says how thorough it was. Imports append sightings and never change a
@@ -102,7 +102,7 @@ Several components can be added by hand in one file, one JSON object per line:
 {"type":"software","asset_id":"A-001","path":"/opt/tomcat","identity":{"product":"Apache Tomcat","version":"8.5.62"}}
 ```
 
-`inventory component add --from additions.jsonl` asks `Add N items as
+`assetlist component add --from additions.jsonl` asks `Add N items as
 verified?` on a terminal; answering no adds them unverified. `--verified` and
 `--unverified` skip the question, and one of them is required without a
 terminal. Scan imports are never asked about and always start unverified.
@@ -115,8 +115,8 @@ to-do state and any disagreement between sources. `component set <id> notes
 verification; `component unset <id> notes` clears it. The TUI's note form
 uses this command.
 
-`inventory summary` prints the report table's rows from the verified
-inventory. It works offline and prints one `inventory-summary` record per
+`assetlist summary` prints the report table's rows from the verified
+assetlist. It works offline and prints one `inventory-summary` record per
 product, version and finding, with the six table columns (product, version,
 CVEs, unsupported, end-of-life date and affected assets) and the provenance
 to check them. Unverified components are left out with a warning by default;
@@ -132,20 +132,20 @@ tests for the command and for [the TUI module](tui/README.md).
 
 ## The terminal interface
 
-`inventory tui` is a separate `inventory-tui` binary found on `PATH` through
+`assetlist tui` is a separate `assetlist-tui` binary found on `PATH` through
 extension dispatch. It has Review, Inventory and Report spaces, reads through
 the public commands and changes the file only by running them. It needs a
 terminal; build it and read [tui/README.md](tui/README.md) for its keys:
 
 ```sh
-(cd tui && go build -o ../../bin/inventory-tui ./cmd/inventory-tui)
-PATH="$PWD/../bin:$PATH" inventory tui
+(cd tui && go build -o ../../bin/assetlist-tui ./cmd/assetlist-tui)
+PATH="$PWD/../bin:$PATH" assetlist tui
 ```
 
 Review is the daily work queue; Inventory is one browser whose asset rows
 expand to their components and services, with type filters, search, sort,
 grouping, an on-demand inspector and a coverage sheet. Report is a full-width
-read-only table of the six `inventory summary` columns — Software, Version,
+read-only table of the six `assetlist summary` columns — Software, Version,
 CVEs, Unsupported, EoL Date and Affected assets — with sort, search, grouping,
 field filters, state markers and an on-demand provenance inspector. It keeps
 the command's verified-only default and refreshes with `ctrl-r`; the action
@@ -165,11 +165,11 @@ by [tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
   the bulk hand-addition prompt and its fixtures and tests.
 - Step 6.5: `asset merge` and `asset split`, moving observations and
   decisions atomically without rewriting the history they record.
-- Step 6.3: `inventory import`, merging shared records and rpt scope rows into
+- Step 6.3: `assetlist import`, merging shared records and report scope rows into
   assets, components, services, scans and append-only observations, with the
   rescan, older-scan, disagreeing-scanner, reused-address and filtered-scan
   cases covered by hand-written fixtures.
-- Step 9.2: `inventory/tui`, a separate Go module with Review, Inventory and
+- Step 9.2: `assetlist/tui`, a separate Go module with Review, Inventory and
   Report spaces. It reads and changes data only through the commands;
   verification and rejection name the record revision they read. Review is a
   grouped work queue; Inventory is one browser with expandable asset rows,
@@ -178,7 +178,7 @@ by [tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
   state markers, an on-demand provenance inspector and explicit preview
   scope; a refused or malformed summary stays visible without stopping the
   other spaces.
-- Step 8.1: `inventory summary`, the stable `inventory-summary` rows with the
+- Step 8.1: `assetlist summary`, the stable `inventory-summary` rows with the
   six report columns, provenance and the verified-only default. The schema is
   published in `schema/`; the fixtures cover verified rows, unverified
   previews, conflicts, coverage, stale assessments and stable identities.

@@ -6,7 +6,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/astr4liteEx/inventory/internal/app"
+	"github.com/astr4liteEx/assetlist/internal/app"
 )
 
 func main() {
