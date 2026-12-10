@@ -3,6 +3,7 @@ package tui
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"flag"
 	"fmt"
 	"os"
@@ -126,7 +127,7 @@ func checkGolden(t *testing.T, name, got string) {
 
 func TestLoadUsesThePublicCommands(t *testing.T) {
 	runner := &fakeRunner{outputs: fixtureOutputs(t)}
-	data, warnings, err := loadWith(runner, context.Background())
+	data, warnings, err := loadWith(runner, context.Background(), SummaryOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +190,7 @@ func TestLoadSkipsProblemRecordsAndReportsBadLines(t *testing.T) {
 		"list --kind inventory-service":     {Stdout: readFixture(t, "services.jsonl")},
 		"list --kind inventory-observation": {Stdout: readFixture(t, "observations.jsonl")},
 	}}
-	data, warnings, err := loadWith(runner, context.Background())
+	data, warnings, err := loadWith(runner, context.Background(), SummaryOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +199,7 @@ func TestLoadSkipsProblemRecordsAndReportsBadLines(t *testing.T) {
 	}
 
 	bad := &fakeRunner{outputs: map[string]Result{"component get": {Stdout: "not a record\n"}}}
-	if _, _, err := loadWith(bad, context.Background()); err == nil || !strings.Contains(err.Error(), "component get") {
+	if _, _, err := loadWith(bad, context.Background(), SummaryOptions{}); err == nil || !strings.Contains(err.Error(), "component get") {
 		t.Fatalf("bad line error = %v", err)
 	}
 }
@@ -253,6 +254,26 @@ func TestInventoryInspectGolden(t *testing.T) {
 	checkGolden(t, "inventory-inspect.golden", screen(a))
 }
 
+func TestReportInspectGolden(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.switchView(ViewReport)
+	a.inspect()
+	if text := screen(a); !strings.Contains(text, "╭─ SUM-48edab0a35c2a35a  Debian 12") {
+		t.Fatalf("the Report inspector is missing:\n%s", text)
+	}
+	checkGolden(t, "report-inspect.golden", screen(a))
+}
+
+func TestReportNarrowGolden(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.SetSize(50, 20)
+	a.switchView(ViewReport)
+	if text := screen(a); !strings.Contains(text, "AFFECTED ASSETS") || strings.Contains(text, "UNSUPPORTED") {
+		t.Fatalf("the narrow Report does not fit its columns:\n%s", text)
+	}
+	checkGolden(t, "report-narrow.golden", screen(a))
+}
+
 func TestFormGolden(t *testing.T) {
 	a, _ := newTestApp(t)
 	a.switchSpace(SpaceReview)
@@ -282,7 +303,7 @@ func TestNavigationAndFocus(t *testing.T) {
 	if a.space != SpaceReport {
 		t.Fatal("3 did not switch to Report")
 	}
-	if text := screen(a); !strings.Contains(text, "SUM-48edab0a35c2a35a") || !strings.Contains(text, "Debian 12") {
+	if text := screen(a); !strings.Contains(text, "SOFTWARE") || !strings.Contains(text, "Debian") {
 		t.Errorf("report rows are not shown:\n%s", text)
 	}
 	a.handleAction(ActionViewReview)
@@ -625,45 +646,257 @@ func TestEmptyAndLargeLists(t *testing.T) {
 	}
 }
 
+func selectReport(t *testing.T, a *App, id string) {
+	t.Helper()
+	for i, row := range a.report.table.Rows() {
+		if row.ID == id {
+			a.report.table.Select(i)
+			return
+		}
+	}
+	t.Fatalf("report row %s is missing", id)
+}
+
 func TestReportRowsShowTheSixColumns(t *testing.T) {
 	a, runner := newTestApp(t)
 	a.switchView(ViewReport)
 	text := screen(a)
 	for _, want := range []string{
-		"Software: Debian", "Version: 12", "CVEs: 1 · worst medium",
-		"Unsupported: no", "EoL Date: 2028-06-30", "Affected assets: 1",
-		"db01.example.test 192.0.2.11  A-002/C-004",
-		"Finding: operating-system",
+		"SOFTWARE", "VERSION", "CVES", "UNSUPPORTED", "EOL DATE", "AFFECTED ASSETS",
+		"Debian", "12", "1 · medium", "2028-06-30",
+		"Apache Tomcat", "2 · critical", "2024-03-31",
 	} {
 		if !strings.Contains(text, want) {
-			t.Errorf("Report detail lacks %q:\n%s", want, text)
+			t.Errorf("Report table lacks %q:\n%s", want, text)
 		}
 	}
-	a.handleAction(shared.ActionDown)
-	if text := screen(a); !strings.Contains(text, "Software: Apache Tomcat") ||
-		!strings.Contains(text, "CVEs: 2 · worst critical · fixed in 8.5.100") ||
-		!strings.Contains(text, "EoL Date: 2024-03-31") {
-		t.Errorf("second report row is not drawn:\n%s", text)
+	if strings.Contains(text, "╭─ SUM-") {
+		t.Errorf("Report opened a permanent inspector:\n%s", text)
 	}
-	if text := screen(a); !strings.Contains(text, "SUM-b07e1ab9c26c1e93") {
-		t.Errorf("report row ID is not shown:\n%s", text)
+	if got := a.report.table.Len(); got != 2 {
+		t.Fatalf("report rows = %d", got)
+	}
+	if _, row, ok := a.report.table.Selected(); !ok || row.ID != "SUM-48edab0a35c2a35a" {
+		t.Fatalf("stable row identity = %q", row.ID)
 	}
 
-	a.state().filter = "critical"
-	a.rebuild()
-	if items := a.state().list.Items(); len(items) != 1 || items[0].ID != "SUM-b07e1ab9c26c1e93" {
-		t.Fatalf("CVE filter = %#v", items)
+	a.inspect()
+	text = screen(a)
+	for _, want := range []string{
+		"╭─ SUM-48edab0a35c2a35a  Debian 12",
+		"Provenance (1 components)", "Verification", "Assessment",
+		"State: verified", "C-004", "AS-004",
+		"Components: C-004", "Status: current", "a point release exists",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("Report inspector lacks %q:\n%s", want, text)
+		}
 	}
-	a.state().filter = "db01"
-	a.rebuild()
-	if items := a.state().list.Items(); len(items) != 1 || items[0].ID != "SUM-48edab0a35c2a35a" {
-		t.Fatalf("target filter = %#v", items)
+	a.jumpInspectorSection(3)
+	if text = screen(a); !strings.Contains(text, "nessie/SC-001") {
+		t.Errorf("Report provenance lacks its source:\n%s", text)
 	}
-	a.state().filter = ""
-	a.rebuild()
-
+	a.jumpInspectorSection(1)
+	if text = screen(a); !strings.Contains(text, "Coverage") {
+		t.Errorf("Report inspector lacks Coverage:\n%s", text)
+	}
 	if len(runner.calls) != 0 {
-		t.Errorf("viewing and filtering ran commands: %v", runner.calls)
+		t.Errorf("viewing and inspecting ran commands: %v", runner.calls)
+	}
+}
+
+func TestReportFilterSortGroupAndSearch(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.switchView(ViewReport)
+
+	a.report.filter = "cves:2"
+	a.buildReport()
+	if got := a.report.table.Len(); got != 1 || a.report.table.Rows()[0].ID != "SUM-b07e1ab9c26c1e93" {
+		t.Fatalf("CVE filter = %d rows", got)
+	}
+	a.report.filter = "asset:db01"
+	a.buildReport()
+	if got := a.report.table.Len(); got != 1 || a.report.table.Rows()[0].ID != "SUM-48edab0a35c2a35a" {
+		t.Fatalf("target filter = %d rows", got)
+	}
+	a.report.filter = "is:unknown"
+	a.buildReport()
+	if got := a.report.table.Len(); got != 0 {
+		t.Fatalf("unknown filter = %d rows", got)
+	}
+	a.report.filter = ""
+	a.report.search = "tomcat"
+	a.buildReport()
+	if got := a.report.table.Len(); got != 1 || a.report.table.Rows()[0].ID != "SUM-b07e1ab9c26c1e93" {
+		t.Fatalf("quick search = %d rows", got)
+	}
+	a.report.search = ""
+	a.buildReport()
+
+	a.report.sortField = "software"
+	a.report.sortAsc = false
+	a.buildReport()
+	if _, row, _ := a.report.table.Selected(); row.ID != "SUM-b07e1ab9c26c1e93" {
+		t.Fatalf("software sort first row = %s", row.ID)
+	}
+	a.report.groupField = "finding"
+	a.buildReport()
+	text := screen(a)
+	if !strings.Contains(text, "finding · operating-system") || !strings.Contains(text, "finding · software") {
+		t.Errorf("group headings are missing:\n%s", text)
+	}
+	a.report.groupField = ""
+	a.buildReport()
+}
+
+func TestReportMarkersAndCounts(t *testing.T) {
+	var data Data
+	data.Summaries = []*SummaryRow{
+		{
+			Kind: "inventory-summary", SchemaVersion: 1, ID: "SUM-0000000000000001",
+			Finding: "software", Product: "Flagged", Version: "1",
+			Unsupported: "unknown", EOLDate: "",
+			AssessmentStatus: "missing", Stale: true, NotSeen: true,
+			Verified: true, Verification: SummaryVerification{State: "verified"},
+			Targets:    []SummaryTarget{{AssetID: "A-001", ID: "C-001"}},
+			Provenance: SummaryProvenance{Components: []string{"C-001"}},
+			Conflicts: []Conflict{{Member: "version", Sightings: []Sighting{
+				{ObservationID: "O-001", Seen: "2026-12-01", Source: "nessie", Value: "1"},
+				{ObservationID: "O-002", Seen: "2026-12-02", Source: "scanner", Value: "2"},
+			}}},
+		},
+		{
+			Kind: "inventory-summary", SchemaVersion: 1, ID: "SUM-0000000000000002",
+			Finding: "software", Product: "Clean", Version: "2",
+			Unsupported: "no", EOLDate: "2030-01-01",
+			AssessmentStatus: "current", Verified: true,
+			Verification: SummaryVerification{State: "verified"},
+			Targets:      []SummaryTarget{{AssetID: "A-002", ID: "C-002"}},
+			Provenance:   SummaryProvenance{Components: []string{"C-002"}},
+		},
+	}
+	data.Index()
+	a := New(&fakeRunner{}, testTheme(t))
+	a.SetSize(180, 34)
+	a.SetClip(&bytes.Buffer{})
+	a.applyLoaded(loadedMsg{data: data})
+	a.switchView(ViewReport)
+	text := screen(a)
+	for _, want := range []string{"2 rows", "1 conflict", "1 stale", "1 incomplete", "1 not seen", "1 unknown",
+		"!~?∅ Flagged"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("Report markers/counts lack %q:\n%s", want, text)
+		}
+	}
+	selectReport(t, a, "SUM-0000000000000001")
+	a.inspect()
+	_ = screen(a)
+	a.jumpInspectorSection(5)
+	text = screen(a)
+	for _, want := range []string{"Conflicts (1)", "version", "nessie", "scanner"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("conflict inspector lacks %q:\n%s", want, text)
+		}
+	}
+	a.jumpInspectorSection(-1)
+	if text = screen(a); !strings.Contains(text, "Not seen: yes") {
+		t.Errorf("coverage inspector lacks the not-seen flag:\n%s", text)
+	}
+}
+
+func TestReportScopeFlagsRunSummaryWithFlags(t *testing.T) {
+	a, runner := newTestApp(t)
+	a.SetSize(160, 34)
+	a.switchView(ViewReport)
+
+	run := func(action shared.Action) []string {
+		t.Helper()
+		before := len(runner.calls)
+		_, cmd := a.handleAction(action)
+		if cmd == nil {
+			t.Fatalf("%s returned no refresh command", action)
+		}
+		a.Update(cmd())
+		for _, call := range runner.calls[before:] {
+			if len(call) > 0 && call[0] == "summary" {
+				return call
+			}
+		}
+		t.Fatalf("%s ran no summary command: %v", action, runner.calls[before:])
+		return nil
+	}
+
+	if got := key(run(ActionReportUnverified)); got != "summary --include-unverified" {
+		t.Errorf("unverified scope = %q", got)
+	}
+	if text := screen(a); !strings.Contains(text, "include unverified") {
+		t.Errorf("the active scope is not in the header:\n%s", text)
+	}
+	if got := key(run(ActionReportIncomplete)); !strings.Contains(got, "--allow-incomplete") {
+		t.Errorf("incomplete scope = %q", got)
+	}
+	if got := key(run(ActionReportNotSeen)); !strings.Contains(got, "--include-not-seen") {
+		t.Errorf("not-seen scope = %q", got)
+	}
+	if got := key(run(ActionReportUnverified)); strings.Contains(got, "--include-unverified") ||
+		!strings.Contains(got, "--allow-incomplete") || !strings.Contains(got, "--include-not-seen") {
+		t.Errorf("default after toggling unverified back = %q", got)
+	}
+	if got := key(run(ActionReportIncomplete)); strings.Contains(got, "--allow-incomplete") {
+		t.Errorf("default after toggling incomplete back = %q", got)
+	}
+	if got := key(run(ActionReportNotSeen)); got != "summary" {
+		t.Errorf("verified-only scope = %q", got)
+	}
+}
+
+func decodeClipboard(t *testing.T, text string) string {
+	t.Helper()
+	const prefix = "\x1b]52;c;"
+	start := strings.Index(text, prefix)
+	if start < 0 {
+		t.Fatalf("no OSC 52 sequence: %q", text)
+	}
+	rest := text[start+len(prefix):]
+	end := strings.Index(rest, "\a")
+	if end < 0 {
+		t.Fatalf("no OSC 52 terminator: %q", text)
+	}
+	decoded, err := base64.StdEncoding.DecodeString(rest[:end])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(decoded)
+}
+
+func TestReportCopyActions(t *testing.T) {
+	a, _ := newTestApp(t)
+	var clip bytes.Buffer
+	a.SetClip(&clip)
+	a.switchView(ViewReport)
+
+	a.handleAction(ActionCopyRow)
+	row := decodeClipboard(t, clip.String())
+	for _, want := range []string{"SUM-48edab0a35c2a35a", "finding=operating-system", "software=Debian", "version=12", "assets=1"} {
+		if !strings.Contains(row, want) {
+			t.Errorf("copied row lacks %q: %q", want, row)
+		}
+	}
+	if !strings.Contains(screen(a), "copied SUM-48edab0a35c2a35a") {
+		t.Errorf("copy row has no toast:\n%s", screen(a))
+	}
+
+	clip.Reset()
+	a.handleAction(shared.ActionCopyRef)
+	if got := decodeClipboard(t, clip.String()); got != "SUM-48edab0a35c2a35a" {
+		t.Errorf("copied reference = %q", got)
+	}
+
+	clip.Reset()
+	a.inspect()
+	a.handleAction(shared.ActionCopy)
+	if got := decodeClipboard(t, clip.String()); !strings.Contains(got, "Provenance") {
+		t.Errorf("copied detail lacks provenance: %q", got)
 	}
 }
 
@@ -701,10 +934,12 @@ func TestReportEmptyAndLarge(t *testing.T) {
 		data.Summaries = append(data.Summaries, &SummaryRow{
 			Kind: "inventory-summary", SchemaVersion: 1,
 			ID:      fmt.Sprintf("SUM-%016d", i+1),
-			Product: "Product", Version: fmt.Sprint(i + 1),
+			Finding: "software", Product: "Product", Version: fmt.Sprint(i + 1),
 			Unsupported: "no", EOLDate: "2030-01-01",
-			Verification: SummaryVerification{State: "verified"},
-			Targets:      []SummaryTarget{{AssetID: "A-001", Hostname: "host.example.test", ID: "C-001"}},
+			AssessmentStatus: "current",
+			Verification:     SummaryVerification{State: "verified"},
+			Targets:          []SummaryTarget{{AssetID: "A-001", Hostname: "host.example.test", ID: "C-001"}},
+			Provenance:       SummaryProvenance{Components: []string{"C-001"}},
 		})
 	}
 	data.Index()
@@ -718,8 +953,49 @@ func TestReportEmptyAndLarge(t *testing.T) {
 		t.Errorf("view has %d lines, want the screen height 32", got)
 	}
 	a.jump(true)
-	if _, item, ok := a.state().list.Selected(); !ok || item.ID != "SUM-0000000000003000" {
-		t.Errorf("bottom selected %v", item.ID)
+	rows := a.report.table.Rows()
+	if len(rows) != 3000 {
+		t.Fatalf("report table rows = %d", len(rows))
+	}
+	if _, row, ok := a.report.table.Selected(); !ok || row.ID != rows[len(rows)-1].ID {
+		t.Errorf("bottom selected %v, want %v", row.ID, rows[len(rows)-1].ID)
+	}
+}
+
+func TestReportNarrowLayout(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.SetSize(50, 24)
+	a.switchView(ViewReport)
+	text := screen(a)
+	for _, want := range []string{"SOFTWARE", "VERSION", "AFFECTED ASSETS", "Debian"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("narrow Report lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "UNSUPPORTED") {
+		t.Errorf("narrow Report did not drop the support column:\n%s", text)
+	}
+	a.inspect()
+	text = screen(a)
+	if !strings.Contains(text, "╭─ SUM-48edab0a35c2a35a") || strings.Contains(text, "╭─ Report") {
+		t.Errorf("narrow inspector is not full screen:\n%s", text)
+	}
+}
+
+func TestReportMouseSortsAndSelectsBelowTheWarningStrip(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.switchView(ViewReport)
+	a.data.SummaryWarnings = []string{"1 unverified component was left out"}
+	_ = screen(a)
+	// Two header lines, one warning line, then the table: header row y=4,
+	// first data row y=6.
+	_ = a.handleMouseClick(tea.MouseClickMsg{X: 3, Y: 6, Button: tea.MouseLeft})
+	if _, row, ok := a.report.table.Selected(); !ok || row.ID != "SUM-48edab0a35c2a35a" {
+		t.Fatalf("click selected %q", row.ID)
+	}
+	_ = a.handleMouseClick(tea.MouseClickMsg{X: 3, Y: 4, Button: tea.MouseLeft})
+	if a.report.sortField != "software" {
+		t.Fatalf("header click sort = %q", a.report.sortField)
 	}
 }
 
@@ -731,7 +1007,7 @@ func TestReportSummaryFailureKeepsBaseData(t *testing.T) {
 		Stderr: "inventory: C-002 is verified but its assessment is missing\n",
 		Code:   1,
 	}
-	data, warnings, err := loadWith(runner, context.Background())
+	data, warnings, err := loadWith(runner, context.Background(), SummaryOptions{})
 	if err != nil {
 		t.Fatalf("a summary refusal stopped the other views: %v", err)
 	}
@@ -757,17 +1033,20 @@ func TestReportSummaryFailureKeepsBaseData(t *testing.T) {
 	a.applyLoaded(loadedMsg{data: data, warnings: warnings})
 	a.switchView(ViewReport)
 	text := screen(a)
-	if !strings.Contains(text, "The last summary command did not finish") ||
+	if !strings.Contains(text, "summary:") ||
 		!strings.Contains(text, "C-002 is verified") {
 		t.Errorf("summary failure is not visible in Report:\n%s", text)
 	}
-	if !strings.Contains(text, "Partial 1") || !strings.Contains(text, "SUM-aaaaaaaaaaaaaaaa") {
+	if !strings.Contains(text, "Partial") {
 		t.Errorf("partial report row is not shown:\n%s", text)
+	}
+	if _, row, ok := a.report.table.Selected(); !ok || row.ID != "SUM-aaaaaaaaaaaaaaaa" {
+		t.Errorf("partial report row identity = %q", row.ID)
 	}
 
 	bad := &fakeRunner{outputs: fixtureOutputs(t)}
 	bad.outputs["summary"] = Result{Stdout: "not a record\n"}
-	data, _, err = loadWith(bad, context.Background())
+	data, _, err = loadWith(bad, context.Background(), SummaryOptions{})
 	if err != nil || len(data.Components) != 4 || !strings.Contains(data.SummaryErr, "not a record") {
 		t.Fatalf("malformed summary = err %v, components %d, summary error %q", err, len(data.Components), data.SummaryErr)
 	}
@@ -776,14 +1055,18 @@ func TestReportSummaryFailureKeepsBaseData(t *testing.T) {
 func TestReportRefreshRunsSummaryAgain(t *testing.T) {
 	a, runner := newTestApp(t)
 	a.switchView(ViewReport)
-	runner.outputs["summary"] = Result{Stdout: `{"kind":"inventory-summary","schema_version":1,"id":"SUM-bbbbbbbbbbbbbbbb","product":"Refreshed","version":"2","cves":{"total":0},"unsupported":"unknown","eol_date":"","assessment_status":"current","verified":true,"targets":[{"asset_id":"A-001","id":"C-001"}],"verification":{"state":"verified"},"provenance":{"components":["C-001"]}}` + "\n"}
+	runner.outputs["summary"] = Result{Stdout: `{"kind":"inventory-summary","schema_version":1,"id":"SUM-bbbbbbbbbbbbbbbb","finding":"software","product":"Refreshed","version":"2","cves":{"total":0},"unsupported":"unknown","eol_date":"","assessment_status":"current","verified":true,"targets":[{"asset_id":"A-001","id":"C-001"}],"verification":{"state":"verified"},"provenance":{"components":["C-001"]}}` + "\n"}
 	_, cmd := a.handleAction(ActionRefresh)
 	if cmd == nil {
 		t.Fatal("ctrl-r returned no load command")
 	}
 	a.Update(cmd())
-	if text := screen(a); !strings.Contains(text, "Refreshed 2") || !strings.Contains(text, "SUM-bbbbbbbbbbbbbbbb") {
+	text := screen(a)
+	if !strings.Contains(text, "Refreshed") || !strings.Contains(text, "1 row") {
 		t.Errorf("refresh did not replace the report rows:\n%s", text)
+	}
+	if _, row, ok := a.report.table.Selected(); !ok || row.ID != "SUM-bbbbbbbbbbbbbbbb" {
+		t.Errorf("refreshed report identity = %q", row.ID)
 	}
 	found := false
 	for _, call := range runner.calls {

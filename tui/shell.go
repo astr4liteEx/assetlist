@@ -145,8 +145,33 @@ func (a *App) headerCounts() string {
 			parts = append(parts, a.theme.Faint("search: "+term.CleanLine(a.inv.search)))
 		}
 	case SpaceReport:
-		parts = append(parts, countLine(len(a.data.Summaries), "row"))
-		parts = append(parts, a.theme.Paint(shared.TokenWarn, "temporary: old Report detail"))
+		counts := a.reportCounts()
+		parts = append(parts, countLine(counts.rows, "row"))
+		if counts.conflicts > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", counts.conflicts, plural(counts.conflicts, "conflict")))
+		}
+		if counts.stale > 0 {
+			parts = append(parts, fmt.Sprintf("%d stale", counts.stale))
+		}
+		if counts.incomplete > 0 {
+			parts = append(parts, fmt.Sprintf("%d incomplete", counts.incomplete))
+		}
+		if counts.notSeen > 0 {
+			parts = append(parts, fmt.Sprintf("%d not seen", counts.notSeen))
+		}
+		if counts.unknown > 0 {
+			parts = append(parts, fmt.Sprintf("%d unknown", counts.unknown))
+		}
+		parts = append(parts, a.theme.Faint(a.reportOptions().Text()))
+		if shown := a.report.table.VisibleRows(); shown != counts.rows {
+			parts = append(parts, fmt.Sprintf("showing %d", shown))
+		}
+		if a.report.filter != "" {
+			parts = append(parts, a.theme.Faint("filter: "+term.CleanLine(a.report.filter)))
+		}
+		if a.report.search != "" {
+			parts = append(parts, a.theme.Faint("search: "+term.CleanLine(a.report.search)))
+		}
 	}
 	return truncate(strings.Join(parts, a.theme.Faint(" · ")), a.width)
 }
@@ -183,14 +208,6 @@ func (a *App) footerText() string {
 		} else {
 			notice = a.theme.Paint(shared.TokenOK, a.notice)
 		}
-	case a.space == SpaceReport && a.data.SummaryErr != "":
-		notice = a.theme.Error("summary: " + term.CleanLine(a.data.SummaryErr))
-	case a.space == SpaceReport && len(a.data.SummaryWarnings) > 0:
-		warnings := make([]string, 0, len(a.data.SummaryWarnings))
-		for _, warning := range a.data.SummaryWarnings {
-			warnings = append(warnings, term.CleanLine(warning))
-		}
-		notice = a.theme.Paint(shared.TokenWarn, strings.Join(warnings, " · "))
 	}
 	hint := ""
 	switch {
@@ -208,18 +225,16 @@ func (a *App) footerText() string {
 		hint = "j/k scroll · esc close"
 	case a.help:
 		hint = "j/k scroll · esc or ? close"
-	case a.space == SpaceReview && a.inspectOpen:
+	case a.inspectOpen:
 		hint = "j/k scroll · tab table/inspector · [ ] sections · esc close · ? keys · q quit"
 	case a.space == SpaceReview:
 		hint = "v verify · s version+verify · r reject · e note · space select · V visible · a actions · f filter · / search · o sort · ? keys · q quit"
-	case a.space == SpaceInventory && a.inspectOpen:
-		hint = "j/k scroll · tab table/inspector · [ ] sections · esc close · ? keys · q quit"
 	case a.space == SpaceInventory && a.invTab == ViewAssets:
 		hint = "enter inspect · left/right expand · , assets · . components · t type · / search · f filter · o sort · c coverage · n add · m merge · S split · ? keys"
 	case a.space == SpaceInventory:
 		hint = "enter inspect · , assets · . components · t type · / search · f filter · o sort · c coverage · v verify · s version+verify · r reject · e note · ? keys"
 	case a.space == SpaceReport:
-		hint = "read-only report rows · ctrl-r refresh · y/Y copy · ? keys · q quit"
+		hint = "enter provenance · c copy row · y detail · Y copy ID · / search · f filter · o sort · a actions · ctrl-r refresh · ? keys"
 	}
 	wrapped := lines(term.Wrap(hint, a.width))
 	if len(wrapped) > 2 {
@@ -268,22 +283,14 @@ func (a *App) body() string {
 }
 
 func (a *App) spaceBody(width, height int) string {
-	if a.space == SpaceReview {
+	switch a.space {
+	case SpaceReview:
 		return a.reviewBody(width, height)
-	}
-	if a.space == SpaceInventory {
+	case SpaceInventory:
 		return a.inventoryBody(width, height)
+	default:
+		return a.reportBody(width, height)
 	}
-	if a.expanded || width < 76 {
-		if a.expanded {
-			return a.detailPanel(width, height, true)
-		}
-		listHeight := max(height/2, 3)
-		return stack(a.listPanel(width, listHeight), a.detailPanel(width, max(height-listHeight-1, 1), a.focus == focusDetail), 0)
-	}
-	listWidth := min(max(width*2/5, 30), max(width-24, 10))
-	detailWidth := max(width-listWidth-1, 10)
-	return joinColumns(a.listPanel(listWidth, height), a.detailPanel(detailWidth, height, a.focus == focusDetail), 1)
 }
 
 func (a *App) reviewBody(width, height int) string {
@@ -376,6 +383,64 @@ func (a *App) inventoryInspectorPanel(width, height int, focused bool) string {
 	return a.inspectorPanel(title, width, height, focused)
 }
 
+// reportBody draws the read-only six-column table and, on demand, its
+// provenance inspector. Summary failures and warnings stay in an inline strip
+// so the decoded rows remain usable.
+func (a *App) reportBody(width, height int) string {
+	strip := a.reportStatusLines(width)
+	contentH := max(height-len(strip), 3)
+	g := a.reportGeom(width, contentH)
+	empty := "No verified report rows yet. Verify components and assess them first."
+	switch {
+	case a.loadErr != "":
+		empty = "The inventory could not be read. Fix the problem above, then ctrl-r."
+	case a.data.SummaryErr != "" && len(a.data.Summaries) == 0:
+		empty = "The summary command did not finish; see the message above, then ctrl-r."
+	case a.report.filter != "" || a.report.search != "":
+		empty = "No report rows match this filter or search. ctrl-f clears both."
+	case len(a.data.Summaries) == 0:
+		empty = "No verified report rows yet. Verify components and assess them first."
+	}
+	title := "Report · sort " + a.report.sortField + " " + sortArrow(a.report.sortAsc)
+	if a.report.groupField != "" {
+		title = "Report · group " + a.report.groupField + " · sort " + a.report.sortField + " " + sortArrow(a.report.sortAsc)
+	}
+	table := a.report.table.View(a.theme, title, a.focus == focusList, max(g.tableW, 0), max(g.tableH, 0), empty)
+	content := table
+	switch g.place {
+	case shared.InspectorSide:
+		if a.inspectOpen {
+			content = joinColumns(table, a.reportInspectorPanel(g.inspectW, g.inspectH, a.focus == focusDetail), 1)
+		}
+	case shared.InspectorBottom:
+		if a.inspectOpen {
+			content = stack(table, a.reportInspectorPanel(g.inspectW, g.inspectH, a.focus == focusDetail), 0)
+		}
+	case shared.InspectorFull:
+		content = a.reportInspectorPanel(g.inspectW, g.inspectH, true)
+	}
+	if len(strip) > 0 {
+		return strings.Join(strip, "\n") + "\n" + content
+	}
+	return content
+}
+
+func (a *App) reportInspectorPanel(width, height int, focused bool) string {
+	title := "Inspector"
+	if row := a.reportAtCursor(); row != nil {
+		title = row.ID + "  " + row.Title()
+	}
+	return a.inspectorPanel(title, width, height, focused)
+}
+
+func (a *App) reportGeom(width, height int) reviewGeom {
+	return a.inspectGeom(width, height)
+}
+
+func (a *App) reportTableHeight() int {
+	return max(a.reportGeom(a.width, a.geometry().bodyH).tableH, 3)
+}
+
 func (a *App) errorBanner(width int) []string {
 	label, detail, _ := strings.Cut(a.errText, "\n\n")
 	label = strings.TrimSpace(label)
@@ -442,10 +507,29 @@ func (a *App) openMenu() {
 		}
 	case SpaceReport:
 		items = append(items,
-			menuItem{"Copy the report row", shared.ActionCopy},
-			menuItem{"Copy the row's ID", shared.ActionCopyRef},
-			menuItem{"Read the inventory again", ActionRefresh},
+			menuItem{"Inspect the report row's provenance", shared.ActionOpen},
+			menuItem{"Copy the row's six columns", ActionCopyRow},
+			menuItem{"Copy the row's stable ID", shared.ActionCopyRef},
+			menuItem{"Filter the report", ActionFilter},
+			menuItem{"Quick search the report", ActionSearch},
+			menuItem{"Sort or group the report", ActionSort},
 		)
+		if a.report.includeUnverified {
+			items = append(items, menuItem{"Leave unverified rows out", ActionReportUnverified})
+		} else {
+			items = append(items, menuItem{"Include unverified rows", ActionReportUnverified})
+		}
+		if a.report.allowIncomplete {
+			items = append(items, menuItem{"Refuse stale or missing assessments", ActionReportIncomplete})
+		} else {
+			items = append(items, menuItem{"Allow stale or missing assessments", ActionReportIncomplete})
+		}
+		if a.report.includeNotSeen {
+			items = append(items, menuItem{"Leave not-seen components out", ActionReportNotSeen})
+		} else {
+			items = append(items, menuItem{"Include not-seen components", ActionReportNotSeen})
+		}
+		items = append(items, menuItem{"Read the inventory again", ActionRefresh})
 	}
 	a.menu = &menuState{title: "Actions · " + spaceNames[a.space], items: items}
 }
@@ -515,7 +599,7 @@ func sortFieldForColumn(column int) string {
 // sorts by a clicked column heading. A shift click selects the range from the
 // table's anchor. Clicking an asset's disclosure marker expands it.
 func (a *App) handleMouseClick(msg tea.MouseClickMsg) tea.Cmd {
-	if a.space != SpaceReview && a.space != SpaceInventory {
+	if a.space != SpaceReview && a.space != SpaceInventory && a.space != SpaceReport {
 		return nil
 	}
 	if a.form != nil || a.confirm != nil || a.palette != nil || a.menu != nil || a.help || a.coverage {
@@ -523,10 +607,14 @@ func (a *App) handleMouseClick(msg tea.MouseClickMsg) tea.Cmd {
 	}
 	var table *shared.Table
 	g := a.reviewGeom(a.width, a.geometry().bodyH)
-	if a.space == SpaceInventory {
+	switch a.space {
+	case SpaceInventory:
 		table = a.inv.table
 		g = a.inventoryGeom(a.width, a.geometry().bodyH)
-	} else {
+	case SpaceReport:
+		table = a.report.table
+		g = a.reportGeom(a.width, a.geometry().bodyH)
+	default:
 		table = a.review.table
 	}
 	if a.inspectOpen && g.place == shared.InspectorFull {
@@ -536,7 +624,11 @@ func (a *App) handleMouseClick(msg tea.MouseClickMsg) tea.Cmd {
 	if a.errText != "" {
 		banner = len(a.errorBanner(g.tableW)) + 1
 	}
-	innerY := msg.Y - len(lines(a.headerText())) - banner - 1
+	strip := 0
+	if a.space == SpaceReport {
+		strip = len(a.reportStatusLines(g.tableW))
+	}
+	innerY := msg.Y - len(lines(a.headerText())) - banner - strip - 1
 	innerX := msg.X - 1
 	if innerY < 0 || innerX < 0 || msg.X >= g.tableW {
 		return nil
@@ -546,7 +638,8 @@ func (a *App) handleMouseClick(msg tea.MouseClickMsg) tea.Cmd {
 		if column < 0 {
 			return nil
 		}
-		if a.space == SpaceInventory {
+		switch a.space {
+		case SpaceInventory:
 			field := a.inventorySortFieldForColumn(column)
 			if a.inv.sortField == field {
 				a.inv.sortAsc = !a.inv.sortAsc
@@ -556,24 +649,34 @@ func (a *App) handleMouseClick(msg tea.MouseClickMsg) tea.Cmd {
 			}
 			a.buildInventory()
 			a.setNotice("sorted by "+field+" "+sortArrow(a.inv.sortAsc), false)
-			return nil
+		case SpaceReport:
+			field := a.reportSortFieldForColumn(column)
+			if a.report.sortField == field {
+				a.report.sortAsc = !a.report.sortAsc
+			} else {
+				a.report.sortField = field
+				a.report.sortAsc = true
+			}
+			a.buildReport()
+			a.setNotice("sorted by "+field+" "+sortArrow(a.report.sortAsc), false)
+		default:
+			field := sortFieldForColumn(column)
+			if a.review.sortField == field {
+				a.review.sortAsc = !a.review.sortAsc
+			} else {
+				a.review.sortField = field
+				a.review.sortAsc = true
+			}
+			a.buildReview()
+			a.setNotice("sorted by "+field+" "+sortArrow(a.review.sortAsc), false)
 		}
-		field := sortFieldForColumn(column)
-		if a.review.sortField == field {
-			a.review.sortAsc = !a.review.sortAsc
-		} else {
-			a.review.sortField = field
-			a.review.sortAsc = true
-		}
-		a.buildReview()
-		a.setNotice("sorted by "+field+" "+sortArrow(a.review.sortAsc), false)
 		return nil
 	}
 	row, ok := table.HitRow(innerY)
 	if !ok {
 		return nil
 	}
-	if msg.Mod&tea.ModShift != 0 {
+	if msg.Mod&tea.ModShift != 0 && a.space != SpaceReport {
 		if n := table.SelectRange(row); n > 0 {
 			a.setNotice(fmt.Sprintf("%d selected", table.SelectionCount()), false)
 		}

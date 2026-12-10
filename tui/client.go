@@ -118,7 +118,7 @@ func asExitError(err error, target **exec.ExitError) bool {
 // problem record printed alongside good output becomes a warning. The report
 // read is different: its failure and warnings are kept on Data for Report.
 func (c Client) Load(ctx context.Context) (Data, []string, error) {
-	return loadWith(c, ctx)
+	return loadWith(c, ctx, SummaryOptions{})
 }
 
 // decodeLines reads one JSON object per line into into, a pointer to a slice.

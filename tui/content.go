@@ -9,68 +9,15 @@ import (
 	"github.com/astr4liteEx/chainkit/term"
 )
 
-// geometry is the body split for the current width, height and focus.
+// geometry is the body size left below the header and above the footer.
 type geometry struct {
-	bodyW, bodyH     int
-	listW, listH     int
-	detailW, detailH int
+	bodyW, bodyH int
 }
 
 func (a *App) geometry() geometry {
 	header := len(lines(a.headerText()))
 	footer := len(lines(a.footerText()))
-	bodyH := max(a.height-header-footer, 1)
-	g := geometry{bodyW: a.width, bodyH: bodyH, listW: a.width, listH: bodyH, detailW: a.width, detailH: bodyH}
-	if a.expanded {
-		g.listW, g.listH = 0, 0
-		return g
-	}
-	if a.width >= 76 {
-		g.listW = min(max(a.width*2/5, 30), max(a.width-24, 10))
-		g.detailW = max(a.width-g.listW-1, 10)
-		return g
-	}
-	g.listH = max(bodyH/2, 3)
-	g.detailH = max(bodyH-g.listH-1, 1)
-	return g
-}
-
-func (a *App) legacyView() View { return ViewReport }
-
-func (a *App) listPanel(width, height int) string {
-	legacy := a.legacyView()
-	title := viewNames[legacy]
-	empty := ""
-	switch legacy {
-	case ViewAssets:
-		empty = "No assets yet. Press n to add one by hand."
-	case ViewComponents:
-		empty = "No components yet. Press n to add one by hand, or import a scan."
-	case ViewReport:
-		switch {
-		case a.data.SummaryErr != "":
-			empty = "The report could not be built. See the message below, then ctrl-r."
-		case len(a.data.Summaries) == 0:
-			empty = "No verified report rows yet. Verify components and assess them first."
-		}
-	}
-	if a.loadErr != "" {
-		empty = "The inventory could not be read. Fix the problem above, then ctrl-r."
-	}
-	return a.state().list.View(a.theme, title, a.focus == focusList, width, height, empty)
-}
-
-func (a *App) detailPanel(width, height int, focused bool) string {
-	title := "Detail"
-	if id, item, ok := a.currentItem(); ok {
-		title = id
-		if item.Title != "" {
-			title += "  " + item.Title
-		}
-	}
-	body := a.detailLines()
-	scroll := min(a.detailScroll, max(len(body)-max(height-2, 1), 0))
-	return panel(a.theme, title, focused, width, height, clipLines(body, scroll, max(height-2, 0)))
+	return geometry{bodyW: a.width, bodyH: max(a.height-header-footer, 1)}
 }
 
 func (a *App) currentItem() (string, shared.Item, bool) {
@@ -79,16 +26,14 @@ func (a *App) currentItem() (string, shared.Item, bool) {
 		if component := a.reviewAtCursor(); component != nil {
 			return component.ID, shared.Item{ID: component.ID, Title: component.Title(), Data: component}, true
 		}
-		return "", shared.Item{}, false
 	case SpaceInventory:
 		if row, ok := a.inventoryCursor(); ok {
 			return row.id, inventoryItemOf(row), true
 		}
-		return "", shared.Item{}, false
-	}
-	st := a.state()
-	if _, item, ok := st.list.Selected(); ok {
-		return item.ID, item, true
+	case SpaceReport:
+		if row := a.reportAtCursor(); row != nil {
+			return row.ID, shared.Item{ID: row.ID, Title: row.Title(), Data: row}, true
+		}
 	}
 	return "", shared.Item{}, false
 }
@@ -110,13 +55,18 @@ func (a *App) detailLines() []string {
 			return a.inventoryInspectorLines(row)
 		}
 	}
+	if a.space == SpaceReport {
+		if row := a.reportAtCursor(); row != nil {
+			return a.reportInspectorLines(row)
+		}
+	}
 	switch value := item.Data.(type) {
 	case *Component:
 		return flattenLines(a.componentLines(value))
 	case *Asset:
 		return flattenLines(a.assetLines(value))
 	case *SummaryRow:
-		return flattenLines(a.summaryLines(value))
+		return a.reportInspectorLines(value)
 	}
 	return []string{a.theme.Faint("This row has no detail.")}
 }
@@ -133,23 +83,15 @@ func flattenLines(in []string) []string {
 }
 
 func (a *App) detailWidth() int {
-	if a.space == SpaceReview || a.space == SpaceInventory {
-		g := a.inspectGeom(a.width, a.geometry().bodyH)
-		return max(g.inspectW-2, 10)
-	}
-	g := a.geometry()
-	return max(g.detailW-2, 10)
+	g := a.inspectGeom(a.width, a.geometry().bodyH)
+	return max(g.inspectW-2, 10)
 }
 
-// detailSize is the visible line area of the detail panel: width and height
+// detailSize is the visible line area of the inspector: width and height
 // inside its border and title.
 func (a *App) detailSize() (int, int) {
-	if a.space == SpaceReview || a.space == SpaceInventory {
-		g := a.inspectGeom(a.width, a.geometry().bodyH)
-		return max(g.inspectW-2, 10), max(g.inspectH-2, 1)
-	}
-	g := a.geometry()
-	return max(g.detailW-2, 10), max(g.detailH-2, 1)
+	g := a.inspectGeom(a.width, a.geometry().bodyH)
+	return max(g.inspectW-2, 10), max(g.inspectH-2, 1)
 }
 
 func (a *App) heading(text string) string {
@@ -306,152 +248,6 @@ func (a *App) componentLines(c *Component) []string {
 	return out
 }
 
-// summaryLines is one report row: the six table columns first, then the
-// verdict and the provenance needed to check it. It never changes anything.
-func (a *App) summaryLines(row *SummaryRow) []string {
-	clean := term.CleanLine
-	var out []string
-	out = append(out, a.heading(clean(row.Title())))
-	if a.data.SummaryErr != "" {
-		out = append(out, a.theme.Paint(shared.TokenErr, "The last summary command did not finish; these rows may be incomplete."))
-		out = append(out, a.theme.Faint(term.CleanBlock(a.data.SummaryErr)))
-	}
-	for _, warning := range a.data.SummaryWarnings {
-		out = append(out, a.theme.Paint(shared.TokenWarn, clean(warning)))
-	}
-
-	out = append(out, a.section("Report columns"))
-	out = append(out,
-		a.field("Software", clean(row.Product)),
-		a.field("Version", clean(row.Version)),
-		a.field("CVEs", clean(row.CVEsText())),
-		a.field("Unsupported", clean(valueOr(row.Unsupported, "unknown"))),
-		a.field("EoL Date", clean(valueOr(row.EOL(), "unknown"))),
-		a.field("Affected assets", fmt.Sprintf("%d", row.AssetCount())),
-	)
-	if len(row.Targets) == 0 {
-		out = append(out, a.theme.Faint("No targets are recorded on this row."))
-	}
-	for _, target := range row.Targets {
-		place := clean(target.Title())
-		if target.AssetID != "" || target.ID != "" {
-			place += "  " + clean(strings.TrimSpace(target.AssetID+"/"+target.ID))
-		}
-		out = append(out, "  "+place)
-	}
-
-	out = append(out, a.section("Verdict"))
-	out = append(out,
-		a.field("Finding", clean(row.Finding)),
-		a.field("Latest", clean(row.Latest)),
-		a.field("Outdated", clean(row.Outdated)),
-		a.field("Action", clean(row.Action)),
-		a.field("Assessment", clean(valueOr(row.AssessmentStatus, "unknown"))),
-	)
-	if row.Stale || row.AssessmentStatus == "stale" {
-		out = append(out, a.theme.Paint(shared.TokenWarn, "The assessment is out of date; the row is marked stale."))
-	}
-	if row.NotSeen {
-		out = append(out, a.theme.Paint(shared.TokenWarn, "A later complete scan did not see this component."))
-	}
-	if row.Changed {
-		out = append(out, a.theme.Paint(shared.TokenWarn, "The verified identity changed after the assessment."))
-	}
-	if len(row.Reasons) > 0 {
-		out = append(out, a.field("Reasons", clean(strings.Join(row.Reasons, ", "))))
-	}
-
-	cves := row.CVEs
-	out = append(out, a.section("CVEs"))
-	if cves.Error != "" {
-		out = append(out, a.field("Error", clean(cves.Error)))
-	}
-	out = append(out,
-		a.field("Status", clean(cves.Status)),
-		a.field("Checked", clean(cves.CheckedAt)),
-		a.field("CPE", clean(cves.CPE)),
-		a.field("Fixed in", clean(cves.FixedVersion)),
-	)
-	if len(cves.KnownExploited) > 0 {
-		out = append(out, a.field("Known exploited", clean(strings.Join(cves.KnownExploited, ", "))))
-	}
-	for _, cve := range cves.Top {
-		line := clean(cve.ID)
-		if cve.Severity != "" {
-			line = a.theme.SeverityWord(cve.Severity, SeverityRank(cve.Severity)) + "  " + line
-		}
-		if cve.Name != "" {
-			line += "  " + clean(cve.Name)
-		}
-		if cve.CVSS > 0 {
-			line += fmt.Sprintf("  %.1f", cve.CVSS)
-		}
-		if cve.KnownExploited {
-			line += "  known exploited"
-		}
-		if cve.PublicExploit {
-			line += "  public exploit"
-		}
-		out = append(out, line)
-	}
-
-	out = append(out, a.section("Decision"))
-	state := valueOr(row.Verification.State, "verified")
-	out = append(out, a.field("State", a.theme.StateWord(state)))
-	for _, decision := range row.Verification.Decisions {
-		line := clean(decision.ComponentID)
-		if decision.At != "" {
-			line += "  " + clean(decision.At)
-		}
-		if decision.Note != "" {
-			line += "  " + clean(decision.Note)
-		}
-		out = append(out, "  "+line)
-	}
-
-	if len(row.Conflicts) > 0 {
-		out = append(out, a.section("Sources disagree"))
-		for _, conflict := range row.Conflicts {
-			out = append(out, a.theme.Paint(shared.TokenWarn, clean(conflict.Member)))
-			for _, s := range conflict.Sightings {
-				out = append(out, fmt.Sprintf("  %v  %s  %s  %s", s.Value, clean(s.Source), clean(s.Seen), clean(s.ObservationID)))
-			}
-		}
-	}
-
-	provenance := row.Provenance
-	out = append(out, a.section("Provenance"))
-	if len(provenance.Components) == 0 {
-		out = append(out, a.theme.Faint("No component provenance is recorded."))
-	} else {
-		out = append(out, a.field("Components", clean(strings.Join(provenance.Components, ", "))))
-	}
-	for _, assessment := range provenance.Assessments {
-		line := clean(assessment.ID)
-		if assessment.ComponentID != "" {
-			line += "  " + clean(assessment.ComponentID)
-		}
-		if assessment.Status != "" {
-			line += "  " + clean(assessment.Status)
-		}
-		if assessment.AssessedAt != "" {
-			line += "  " + clean(assessment.AssessedAt)
-		}
-		out = append(out, "  "+line)
-	}
-	for _, source := range provenance.Sources {
-		line := clean(source.Type)
-		if source.ScanID != "" {
-			line += "/" + clean(source.ScanID)
-		}
-		if source.Seen != "" {
-			line += "  " + clean(source.Seen)
-		}
-		out = append(out, "  "+line)
-	}
-	return out
-}
-
 func (a *App) assetLines(asset *Asset) []string {
 	var out []string
 	out = append(out, a.heading(asset.Title()))
@@ -518,6 +314,10 @@ func (a *App) formBody(g geometry) string {
 	if f.kind == formFilter && a.space == SpaceInventory {
 		body = append(body, "")
 		body = append(body, a.theme.Faint(inventoryFilterHelp()))
+	}
+	if f.kind == formFilter && a.space == SpaceReport {
+		body = append(body, "")
+		body = append(body, a.theme.Faint(reportFilterHelp()))
 	}
 	return a.modal(g, f.title, body)
 }

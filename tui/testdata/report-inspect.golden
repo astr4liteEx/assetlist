@@ -1,0 +1,32 @@
+inventory  Report  inventory.jsonl
+1 Review · 2 Inventory · 3 Report · 2 rows · verified only
+╭─ Report · sort finding ↑ ─────────────────────────────────╮ ╭─ SUM-48edab0a35c2a35a  Debian 12 ──╮
+│SOFTWARE       VERSION  CVES    EOL DATE    AFFECTED ASSETS│ │Debian 12                           │
+│───────────────────────────────────────────────────────────│ │ID: SUM-48edab0a35c2a35a            │
+│    Debian     12       1 · m…  2028-06-30  1              │ │Finding: operating-system           │
+│    Apache T…  8.5.62   2 · c…  2024-03-31  1              │ │                                    │
+│                                                           │ │Summary                             │
+│                                                           │ │───────────────────                 │
+│                                                           │ │Software: Debian                    │
+│                                                           │ │Version: 12                         │
+│                                                           │ │CVEs: 1 · medium                    │
+│                                                           │ │Unsupported: no                     │
+│                                                           │ │EoL Date: 2028-06-30                │
+│                                                           │ │Affected assets: 1                  │
+│                                                           │ │                                    │
+│                                                           │ │Verification                        │
+│                                                           │ │────────────────────────            │
+│                                                           │ │State: verified                     │
+│                                                           │ │  C-004  2026-12-02T09:00:00Z  logi…│
+│                                                           │ │                                    │
+│                                                           │ │Assessment                          │
+│                                                           │ │──────────────────────              │
+│                                                           │ │Status: current                     │
+│                                                           │ │  AS-004  C-004  current  2026-12-0…│
+│                                                           │ │Reasons: a point release exists     │
+│                                                           │ │                                    │
+│                                                           │ │Provenance (1 components)           │
+│                                                           │ │────────────────────────────────────│
+│                                                           │ │Components: C-004                   │
+╰───────────────────────────────────────────────────────────╯ ╰────────────────────────────────────╯
+j/k scroll · tab table/inspector · [ ] sections · esc close · ? keys · q quit

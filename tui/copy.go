@@ -27,3 +27,19 @@ func (a *App) copySelected(reference bool) {
 	}
 	a.setNotice(toast, false)
 }
+
+// copyReportRow writes the six report columns as one line through OSC 52.
+func (a *App) copyReportRow() {
+	row := a.reportAtCursor()
+	if row == nil {
+		a.setNotice("nothing is selected", true)
+		return
+	}
+	target := shared.CopyTarget{What: row.ID, Text: reportCopyLine(row), Ref: row.ID}
+	toast, err := shared.CopyTo(a.clip, target, false)
+	if err != nil {
+		a.setNotice(toast, true)
+		return
+	}
+	a.setNotice(toast, false)
+}

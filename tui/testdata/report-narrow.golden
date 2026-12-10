@@ -1,0 +1,20 @@
+inventory  Report  inventory.jsonl
+╭─ Report · sort finding ↑ ──────────────────────╮
+│SOFTWARE       VERSION   CVES    AFFECTED ASSETS│
+│────────────────────────────────────────────────│
+│    Debian     12        1 · m…  1              │
+│    Apache T…  8.5.62    2 · c…  1              │
+│                                                │
+│                                                │
+│                                                │
+│                                                │
+│                                                │
+│                                                │
+│                                                │
+│                                                │
+│                                                │
+│                                                │
+│                                                │
+╰────────────────────────────────────────────────╯
+enter provenance · c copy row · y detail · Y copy
+ID · / search · f filter · o sort · a actions ·…

@@ -17,8 +17,6 @@ import (
 )
 
 // Space is one of the three work spaces, in the order of the 1-3 keys.
-// Inventory and Report are still placeholders for the old views; Review is
-// the redesigned work queue.
 type Space int
 
 const (
@@ -29,8 +27,8 @@ const (
 
 var spaceNames = [...]string{"Review", "Inventory", "Report"}
 
-// View keeps the old views that still back the Inventory and Report
-// placeholders. ViewTodo is gone from the shell; Review replaces it.
+// View keeps the two Inventory roots and the 9.2 test helpers that still
+// name a space by one of its former views.
 type View int
 
 const (
@@ -77,37 +75,41 @@ func (a *App) panel() shared.Panel {
 
 // The inventory's own actions on top of the shared keys.
 const (
-	ActionViewReview      shared.Action = "view_review"
-	ActionViewInventory   shared.Action = "view_inventory"
-	ActionViewReport      shared.Action = "view_report"
-	ActionInventoryAssets shared.Action = "inventory_assets"
-	ActionInventoryParts  shared.Action = "inventory_components"
-	ActionVerify          shared.Action = "verify"
-	ActionSetVersion      shared.Action = "set_version"
-	ActionReject          shared.Action = "reject"
-	ActionAdd             shared.Action = "add"
-	ActionMerge           shared.Action = "merge"
-	ActionSplit           shared.Action = "split"
-	ActionRefresh         shared.Action = "refresh"
-	ActionFilter          shared.Action = "filter"
-	ActionSearch          shared.Action = "search"
-	ActionSearchNext      shared.Action = "search_next"
-	ActionSearchPrev      shared.Action = "search_prev"
-	ActionClearFilter     shared.Action = "clear_filter"
-	ActionToggleSelect    shared.Action = "toggle_select"
-	ActionSelectVisible   shared.Action = "select_visible"
-	ActionNote            shared.Action = "note"
-	ActionSort            shared.Action = "sort"
-	ActionTypeFilter      shared.Action = "type_filter"
-	ActionCoverage        shared.Action = "coverage"
-	ActionMenu            shared.Action = "actions"
-	ActionInspect         shared.Action = "inspect"
-	ActionFold            shared.Action = "fold"
-	ActionUnfold          shared.Action = "unfold"
-	ActionNextSection     shared.Action = "next_section"
-	ActionPrevSection     shared.Action = "prev_section"
-	ActionPageDown        shared.Action = "page_down"
-	ActionPageUp          shared.Action = "page_up"
+	ActionViewReview       shared.Action = "view_review"
+	ActionViewInventory    shared.Action = "view_inventory"
+	ActionViewReport       shared.Action = "view_report"
+	ActionInventoryAssets  shared.Action = "inventory_assets"
+	ActionInventoryParts   shared.Action = "inventory_components"
+	ActionVerify           shared.Action = "verify"
+	ActionSetVersion       shared.Action = "set_version"
+	ActionReject           shared.Action = "reject"
+	ActionAdd              shared.Action = "add"
+	ActionMerge            shared.Action = "merge"
+	ActionSplit            shared.Action = "split"
+	ActionRefresh          shared.Action = "refresh"
+	ActionFilter           shared.Action = "filter"
+	ActionSearch           shared.Action = "search"
+	ActionSearchNext       shared.Action = "search_next"
+	ActionSearchPrev       shared.Action = "search_prev"
+	ActionClearFilter      shared.Action = "clear_filter"
+	ActionToggleSelect     shared.Action = "toggle_select"
+	ActionSelectVisible    shared.Action = "select_visible"
+	ActionNote             shared.Action = "note"
+	ActionSort             shared.Action = "sort"
+	ActionTypeFilter       shared.Action = "type_filter"
+	ActionCoverage         shared.Action = "coverage"
+	ActionMenu             shared.Action = "actions"
+	ActionInspect          shared.Action = "inspect"
+	ActionFold             shared.Action = "fold"
+	ActionUnfold           shared.Action = "unfold"
+	ActionNextSection      shared.Action = "next_section"
+	ActionPrevSection      shared.Action = "prev_section"
+	ActionPageDown         shared.Action = "page_down"
+	ActionPageUp           shared.Action = "page_up"
+	ActionCopyRow          shared.Action = "copy_row"
+	ActionReportUnverified shared.Action = "report_include_unverified"
+	ActionReportIncomplete shared.Action = "report_allow_incomplete"
+	ActionReportNotSeen    shared.Action = "report_include_not_seen"
 )
 
 // Catalog is the shared keys plus inventory's own. The palette moves to
@@ -117,7 +119,7 @@ func Catalog() shared.Catalog {
 	return append(c,
 		shared.Definition{Action: ActionViewReview, Summary: "Show the Review queue", Scope: shared.GlobalScope(), Defaults: []string{"1"}, Works: true},
 		shared.Definition{Action: ActionViewInventory, Summary: "Show the Inventory browser", Scope: shared.GlobalScope(), Defaults: []string{"2"}, Works: true},
-		shared.Definition{Action: ActionViewReport, Summary: "Show Report (temporary)", Scope: shared.GlobalScope(), Defaults: []string{"3"}, Works: true},
+		shared.Definition{Action: ActionViewReport, Summary: "Show the Report table", Scope: shared.GlobalScope(), Defaults: []string{"3"}, Works: true},
 		shared.Definition{Action: ActionInventoryAssets, Summary: "Show assets in the Inventory browser", Scope: shared.PanelsScope(PanelInventory), Defaults: []string{","}, Works: true},
 		shared.Definition{Action: ActionInventoryParts, Summary: "Show components in the Inventory browser", Scope: shared.PanelsScope(PanelInventory), Defaults: []string{"."}, Works: true},
 		shared.Definition{Action: ActionVerify, Summary: "Verify the selected components", Scope: shared.PanelsScope(PanelReview, PanelInventory), Defaults: []string{"v"}, Works: true},
@@ -146,6 +148,10 @@ func Catalog() shared.Catalog {
 		shared.Definition{Action: ActionNextSection, Summary: "Next inspector section", Scope: shared.PanelsScope(PanelReview, PanelInventory), Defaults: []string{"]"}, Works: true},
 		shared.Definition{Action: ActionPageDown, Summary: "Move one page down", Scope: shared.ListScope(), Defaults: []string{"pgdn"}, Works: true},
 		shared.Definition{Action: ActionPageUp, Summary: "Move one page up", Scope: shared.ListScope(), Defaults: []string{"pgup"}, Works: true},
+		shared.Definition{Action: ActionCopyRow, Summary: "Copy the report row's six columns", Scope: shared.PanelsScope(PanelReport), Defaults: []string{"c"}, Works: true},
+		shared.Definition{Action: ActionReportUnverified, Summary: "Include unverified rows in the summary preview", Scope: shared.PanelsScope(PanelReport), Works: true},
+		shared.Definition{Action: ActionReportIncomplete, Summary: "Allow stale or missing assessments in the summary preview", Scope: shared.PanelsScope(PanelReport), Works: true},
+		shared.Definition{Action: ActionReportNotSeen, Summary: "Include components a later complete scan did not see", Scope: shared.PanelsScope(PanelReport), Works: true},
 	)
 }
 
@@ -155,18 +161,6 @@ const (
 	focusList focus = iota
 	focusDetail
 )
-
-// viewState is the per-view cursor, filter and selection. It survives a
-// switch to another view and a refresh.
-type viewState struct {
-	list     *shared.List
-	filter   string
-	selected map[string]bool
-}
-
-func newViewState() *viewState {
-	return &viewState{list: shared.NewList(), selected: map[string]bool{}}
-}
 
 // target is one component and the revision the view read before deciding.
 type target struct {
@@ -282,15 +276,13 @@ type App struct {
 	invTab   View
 	review   *reviewState
 	inv      *inventoryState
-	states   [4]*viewState
+	report   *reportState
 	focus    focus
 	loadedAt time.Time
 
-	// inspectOpen is the Review inspector. The placeholder spaces keep the
-	// old permanent detail panel (and its expanded state) until their own
-	// redesign slices land.
+	// inspectOpen is the current space's on-demand inspector. The table keeps
+	// full width while it is closed.
 	inspectOpen  bool
-	expanded     bool
 	detailScroll int
 	inspectSect  int
 	inspectAt    []int
@@ -333,10 +325,8 @@ func New(r Runner, theme shared.Theme) *App {
 		invTab:       ViewAssets,
 		review:       newReviewState(),
 		inv:          newInventoryState(),
+		report:       newReportState(),
 		lastClickRow: -1,
-	}
-	for i := range a.states {
-		a.states[i] = newViewState()
 	}
 	return a
 }
@@ -400,26 +390,25 @@ func (a *App) refreshCmd() tea.Cmd {
 	a.loading = true
 	a.review.table.SetDim(true)
 	a.inv.table.SetDim(true)
+	a.report.table.SetDim(true)
 	client := a.client
 	ctx := a.ctx
+	options := a.reportOptions()
 	return func() tea.Msg {
-		data, warnings, err := load(client, ctx)
+		data, warnings, err := load(client, ctx, options)
 		return loadedMsg{data: data, warnings: warnings, err: err}
 	}
 }
 
 // load is a package function so a test can call the same path as the Cmd.
-func load(client Runner, ctx context.Context) (Data, []string, error) {
-	if c, ok := client.(Client); ok {
-		return c.Load(ctx)
-	}
-	return loadWith(client, ctx)
+func load(client Runner, ctx context.Context, options SummaryOptions) (Data, []string, error) {
+	return loadWith(client, ctx, options)
 }
 
 // loadWith runs the public read commands through any Runner. The report rows
 // come last and their failure is kept apart: a missing or refused summary must
 // not stop the other views from loading.
-func loadWith(client Runner, ctx context.Context) (Data, []string, error) {
+func loadWith(client Runner, ctx context.Context, options SummaryOptions) (Data, []string, error) {
 	var data Data
 	var warnings []string
 	steps := []struct {
@@ -444,7 +433,7 @@ func loadWith(client Runner, ctx context.Context) (Data, []string, error) {
 		}
 	}
 	data.Index()
-	loadSummary(client, ctx, &data)
+	loadSummary(client, ctx, &data, options)
 	return data, warnings, nil
 }
 
@@ -452,8 +441,8 @@ func loadWith(client Runner, ctx context.Context) (Data, []string, error) {
 // when the command exits 1 after printing a refusal, and records the failure
 // and warnings on the data instead of failing the whole load. They are shown
 // only in the Report view, so the other views keep their old notices.
-func loadSummary(client Runner, ctx context.Context, data *Data) {
-	result := client.Run(ctx, []string{"summary"})
+func loadSummary(client Runner, ctx context.Context, data *Data, options SummaryOptions) {
+	result := client.Run(ctx, options.Args())
 	warnings, err := decodeLines(result.Stdout, &data.Summaries)
 	data.SummaryWarnings = append(data.SummaryWarnings, warnings...)
 	switch {
@@ -646,24 +635,14 @@ func (a *App) handleAction(action shared.Action) (tea.Model, tea.Cmd) {
 	case shared.ActionHelp:
 		a.help, a.helpScroll = true, 0
 	case shared.ActionFocusNext, shared.ActionFocusPrev:
-		if a.space == SpaceReview {
-			if a.inspectOpen {
-				if a.focus == focusDetail {
-					a.focus = focusList
-				} else {
-					a.focus = focusDetail
-				}
+		if a.inspectOpen {
+			if a.focus == focusDetail {
+				a.focus = focusList
 			} else {
-				a.inspect()
+				a.focus = focusDetail
 			}
-		} else if a.expanded {
-			a.expanded = false
-			a.focus = focusList
-			a.detailScroll = 0
-		} else if a.focus == focusList {
-			a.focus = focusDetail
 		} else {
-			a.focus = focusList
+			a.inspect()
 		}
 	case shared.ActionDown:
 		a.move(1)
@@ -681,6 +660,29 @@ func (a *App) handleAction(action shared.Action) (tea.Model, tea.Cmd) {
 		a.copySelected(false)
 	case shared.ActionCopyRef:
 		a.copySelected(true)
+	case ActionCopyRow:
+		a.copyReportRow()
+	case ActionReportUnverified:
+		if a.space != SpaceReport {
+			a.switchSpace(SpaceReport)
+		}
+		a.report.includeUnverified = !a.report.includeUnverified
+		a.setNotice("summary scope: "+a.reportOptions().Text(), false)
+		return a, a.refreshCmd()
+	case ActionReportIncomplete:
+		if a.space != SpaceReport {
+			a.switchSpace(SpaceReport)
+		}
+		a.report.allowIncomplete = !a.report.allowIncomplete
+		a.setNotice("summary scope: "+a.reportOptions().Text(), false)
+		return a, a.refreshCmd()
+	case ActionReportNotSeen:
+		if a.space != SpaceReport {
+			a.switchSpace(SpaceReport)
+		}
+		a.report.includeNotSeen = !a.report.includeNotSeen
+		a.setNotice("summary scope: "+a.reportOptions().Text(), false)
+		return a, a.refreshCmd()
 	case ActionViewReview:
 		a.switchSpace(SpaceReview)
 	case ActionViewInventory:
@@ -739,26 +741,40 @@ func (a *App) handleAction(action shared.Action) (tea.Model, tea.Cmd) {
 	case ActionMenu:
 		a.openMenu()
 	case ActionInspect:
-		if a.space == SpaceReview || a.space == SpaceInventory {
-			a.inspect()
-		}
+		a.inspect()
 	case ActionFold:
-		if a.space == SpaceReview {
+		switch a.space {
+		case SpaceReview:
 			if a.review.table.ToggleFold() {
 				a.buildReview()
 			}
-		} else if a.space == SpaceInventory && a.focus == focusList {
-			a.collapseInventory()
+		case SpaceInventory:
+			if a.focus == focusList {
+				a.collapseInventory()
+			}
+		case SpaceReport:
+			if a.report.table.ToggleFold() {
+				a.buildReport()
+			}
 		}
 	case ActionUnfold:
-		if a.space == SpaceReview {
+		switch a.space {
+		case SpaceReview:
 			if _, row, ok := a.review.table.Selected(); ok {
 				if a.review.table.Unfold(row.Group) {
 					a.buildReview()
 				}
 			}
-		} else if a.space == SpaceInventory && a.focus == focusList {
-			a.expandInventory()
+		case SpaceInventory:
+			if a.focus == focusList {
+				a.expandInventory()
+			}
+		case SpaceReport:
+			if _, row, ok := a.report.table.Selected(); ok {
+				if a.report.table.Unfold(row.Group) {
+					a.buildReport()
+				}
+			}
 		}
 	case ActionPrevSection:
 		if a.inspectOpen {
@@ -769,35 +785,32 @@ func (a *App) handleAction(action shared.Action) (tea.Model, tea.Cmd) {
 			a.jumpInspectorSection(1)
 		}
 	case ActionPageDown:
-		switch {
-		case a.space == SpaceReview:
+		switch a.space {
+		case SpaceReview:
 			a.review.table.Page(1, a.reviewTableHeight())
-		case a.space == SpaceInventory:
+		case SpaceInventory:
 			a.inv.table.Page(1, a.inventoryTableHeight())
-		case a.focus == focusList:
-			a.state().list.Page(1, max(a.height-8, 1))
+		case SpaceReport:
+			a.report.table.Page(1, a.reportTableHeight())
 		}
 	case ActionPageUp:
-		switch {
-		case a.space == SpaceReview:
+		switch a.space {
+		case SpaceReview:
 			a.review.table.Page(-1, a.reviewTableHeight())
-		case a.space == SpaceInventory:
+		case SpaceInventory:
 			a.inv.table.Page(-1, a.inventoryTableHeight())
-		case a.focus == focusList:
-			a.state().list.Page(-1, max(a.height-8, 1))
+		case SpaceReport:
+			a.report.table.Page(-1, a.reportTableHeight())
 		}
 	}
 	return a, nil
 }
-
-func (a *App) state() *viewState { return a.states[a.legacyView()] }
 
 func (a *App) switchSpace(space Space) {
 	a.space = space
 	a.focus = focusList
 	a.coverage = false
 	a.inspectOpen = false
-	a.expanded = false
 	a.detailScroll = 0
 	a.inspectSect = 0
 	a.form = nil
@@ -807,7 +820,7 @@ func (a *App) switchSpace(space Space) {
 	a.help = false
 }
 
-// switchView keeps the 9.2 test helper working for the placeholder spaces.
+// switchView keeps the 9.2 test helper working for the spaces.
 func (a *App) switchView(v View) {
 	switch v {
 	case ViewAssets, ViewComponents:
@@ -821,31 +834,17 @@ func (a *App) switchView(v View) {
 }
 
 func (a *App) move(delta int) {
-	if a.space == SpaceReview {
-		if a.focus == focusDetail {
-			a.scrollInspector(delta)
-			return
-		}
-		a.review.table.Move(delta)
-		return
-	}
-	if a.space == SpaceInventory {
-		if a.focus == focusDetail {
-			a.scrollInspector(delta)
-			return
-		}
-		a.inv.table.Move(delta)
-		return
-	}
 	if a.focus == focusDetail {
-		lines := len(a.detailLines())
-		_, view := a.detailSize()
-		maxScroll := max(lines-view, 0)
-		a.detailScroll = min(max(a.detailScroll+delta, 0), maxScroll)
+		a.scrollInspector(delta)
 		return
 	}
-	if a.state().list.HandleAction(map[int]shared.Action{-1: shared.ActionUp, 1: shared.ActionDown}[delta]) {
-		a.detailScroll = 0
+	switch a.space {
+	case SpaceReview:
+		a.review.table.Move(delta)
+	case SpaceInventory:
+		a.inv.table.Move(delta)
+	case SpaceReport:
+		a.report.table.Move(delta)
 	}
 }
 
@@ -857,28 +856,6 @@ func (a *App) scrollInspector(delta int) {
 }
 
 func (a *App) jump(bottom bool) {
-	if a.space == SpaceReview || a.space == SpaceInventory {
-		if a.focus == focusDetail {
-			lines := len(a.detailLines())
-			_, view := a.detailSize()
-			if bottom {
-				a.detailScroll = max(lines-view, 0)
-			} else {
-				a.detailScroll = 0
-			}
-			return
-		}
-		table := a.review.table
-		if a.space == SpaceInventory {
-			table = a.inv.table
-		}
-		if bottom {
-			table.Bottom()
-		} else {
-			table.Top()
-		}
-		return
-	}
 	if a.focus == focusDetail {
 		lines := len(a.detailLines())
 		_, view := a.detailSize()
@@ -889,73 +866,66 @@ func (a *App) jump(bottom bool) {
 		}
 		return
 	}
-	if bottom {
-		a.state().list.Bottom()
-	} else {
-		a.state().list.Top()
+	table := a.review.table
+	switch a.space {
+	case SpaceInventory:
+		table = a.inv.table
+	case SpaceReport:
+		table = a.report.table
 	}
-	a.detailScroll = 0
+	if bottom {
+		table.Bottom()
+	} else {
+		table.Top()
+	}
 }
 
 func (a *App) inspect() {
-	if a.space == SpaceReview || a.space == SpaceInventory {
-		if a.inspectOpen {
-			a.inspectOpen = false
-			a.focus = focusList
-			a.detailScroll = 0
-			return
-		}
-		table := a.review.table
-		if a.space == SpaceInventory {
-			table = a.inv.table
-		}
-		if _, _, ok := table.Selected(); ok {
-			a.inspectOpen = true
-			a.focus = focusDetail
-			a.detailScroll = 0
-			a.inspectSect = 0
-			return
-		}
-		a.setNotice("nothing is selected", true)
+	if a.inspectOpen {
+		a.inspectOpen = false
+		a.focus = focusList
+		a.detailScroll = 0
 		return
 	}
-	if a.expanded {
-		a.expanded = false
-		a.focus = focusList
-	} else if _, _, ok := a.state().list.Selected(); ok {
-		a.expanded = true
+	table := a.review.table
+	switch a.space {
+	case SpaceInventory:
+		table = a.inv.table
+	case SpaceReport:
+		table = a.report.table
+	}
+	if _, _, ok := table.Selected(); ok {
+		a.inspectOpen = true
 		a.focus = focusDetail
 		a.detailScroll = 0
-	} else {
-		a.setNotice("nothing is selected", true)
+		a.inspectSect = 0
+		return
 	}
+	a.setNotice("nothing is selected", true)
 }
 
 func (a *App) back() {
-	if a.space == SpaceReview {
+	if a.inspectOpen {
+		a.inspectOpen = false
+		a.focus = focusList
+		a.detailScroll = 0
+		return
+	}
+	if a.focus == focusDetail {
+		a.focus = focusList
+		return
+	}
+	switch a.space {
+	case SpaceReview:
 		switch {
-		case a.inspectOpen:
-			a.inspectOpen = false
-			a.focus = focusList
-			a.detailScroll = 0
-		case a.focus == focusDetail:
-			a.focus = focusList
 		case a.review.filter != "" || a.review.search != "":
 			a.clearFilters()
 		case a.review.table.SelectionCount() > 0:
 			a.review.table.ClearSelection()
 			a.setNotice("selection cleared", false)
 		}
-		return
-	}
-	if a.space == SpaceInventory {
+	case SpaceInventory:
 		switch {
-		case a.inspectOpen:
-			a.inspectOpen = false
-			a.focus = focusList
-			a.detailScroll = 0
-		case a.focus == focusDetail:
-			a.focus = focusList
 		case a.inv.filter != "" || a.inv.search != "" || a.inv.typeFilter != "":
 			a.clearFilters()
 		case a.inv.table.SelectionCount() > 0:
@@ -967,112 +937,61 @@ func (a *App) back() {
 				a.buildInventory()
 			}
 		}
-		return
-	}
-	switch {
-	case a.expanded:
-		a.expanded = false
-		a.focus = focusList
-		a.detailScroll = 0
-	case a.focus == focusDetail:
-		a.focus = focusList
-	case a.state().filter != "":
-		a.state().filter = ""
-		a.rebuild()
-		a.setNotice("filter cleared", false)
-	case len(a.state().selected) > 0:
-		a.clearSelection()
-		a.setNotice("selection cleared", false)
+	case SpaceReport:
+		if a.report.filter != "" || a.report.search != "" {
+			a.clearFilters()
+		}
 	}
 }
 
 func (a *App) toggleSelect() {
-	if a.space == SpaceReview {
+	switch a.space {
+	case SpaceReview:
 		a.review.table.ToggleSelect()
 		a.setNotice(fmt.Sprintf("%d selected", a.review.table.SelectionCount()), false)
-		return
-	}
-	if a.space == SpaceInventory {
+	case SpaceInventory:
 		a.inv.table.ToggleSelect()
 		a.setNotice(fmt.Sprintf("%d selected", a.inv.table.SelectionCount()), false)
-		return
-	}
-	if a.space == SpaceReport {
+	case SpaceReport:
 		a.setNotice("report rows are read-only; select components in Review", true)
-		return
 	}
-	_, item, ok := a.state().list.Selected()
-	if !ok {
-		a.setNotice("nothing is selected", true)
-		return
-	}
-	id := item.ID
-	st := a.state()
-	if st.selected[id] {
-		delete(st.selected, id)
-	} else {
-		st.selected[id] = true
-	}
-	a.state().list.Move(1)
-	a.rebuild()
-	a.setNotice(fmt.Sprintf("%d selected", len(st.selected)), false)
 }
 
 func (a *App) selectVisible() {
-	if a.space == SpaceReview {
+	switch a.space {
+	case SpaceReview:
 		a.setNotice(fmt.Sprintf("%d selected", a.review.table.SelectVisible()), false)
-		return
-	}
-	if a.space == SpaceInventory {
+	case SpaceInventory:
 		a.setNotice(fmt.Sprintf("%d selected", a.inv.table.SelectVisible()), false)
+	case SpaceReport:
+		a.setNotice("report rows are read-only; select components in Review", true)
 	}
 }
 
 func (a *App) clearFilters() {
-	if a.space == SpaceReview {
+	switch a.space {
+	case SpaceReview:
 		a.review.filter, a.review.search = "", ""
 		a.buildReview()
 		a.setNotice("filter and search cleared", false)
-		return
-	}
-	if a.space == SpaceInventory {
+	case SpaceInventory:
 		a.inv.filter, a.inv.search, a.inv.typeFilter = "", "", ""
 		a.buildInventory()
 		a.setNotice("filter, type and search cleared", false)
-		return
+	case SpaceReport:
+		a.report.filter, a.report.search = "", ""
+		a.buildReport()
+		a.setNotice("filter and search cleared", false)
 	}
-	a.state().filter = ""
-	a.rebuild()
-	a.setNotice("filter cleared", false)
 }
 
 func (a *App) clearSelection() {
-	if a.space == SpaceReview {
+	switch a.space {
+	case SpaceReview:
 		a.review.table.ClearSelection()
-		return
-	}
-	if a.space == SpaceInventory {
+	case SpaceInventory:
 		a.inv.table.ClearSelection()
-		return
 	}
-	a.state().selected = map[string]bool{}
-	a.rebuild()
-}
-
-// selectedIDs returns the marked rows, or the cursor's one row.
-func (a *App) selectedIDs() ([]string, *viewState) {
-	st := a.state()
-	var order []string
-	for _, item := range st.list.Items() {
-		order = append(order, item.ID)
-	}
-	ids := SortedIDs(st.selected, order)
-	if len(ids) == 0 {
-		if _, item, ok := st.list.Selected(); ok {
-			ids = []string{item.ID}
-		}
-	}
-	return ids, st
 }
 
 func (a *App) componentTargets() []target {
@@ -1128,29 +1047,32 @@ func (a *App) componentAtCursor() *Component {
 }
 
 func (a *App) openFilter() {
-	if a.space == SpaceReview {
+	switch a.space {
+	case SpaceReview:
 		f := shared.NewForm([]shared.Field{{Name: "FILTER", Label: "Field filter", Kind: shared.FieldText}})
 		f.SetValue(0, a.review.filter)
 		a.form = &formState{kind: formFilter, title: "Filter Review", form: f}
-		return
-	}
-	if a.space == SpaceInventory {
+	case SpaceInventory:
 		f := shared.NewForm([]shared.Field{{Name: "FILTER", Label: "Field filter", Kind: shared.FieldText}})
 		f.SetValue(0, a.inv.filter)
 		a.form = &formState{kind: formFilter, title: "Filter " + a.inventoryRootName(), form: f}
-		return
+	case SpaceReport:
+		f := shared.NewForm([]shared.Field{{Name: "FILTER", Label: "Field filter", Kind: shared.FieldText}})
+		f.SetValue(0, a.report.filter)
+		a.form = &formState{kind: formFilter, title: "Filter Report", form: f}
 	}
-	f := shared.NewForm([]shared.Field{{Name: "FILTER", Label: "Filter", Kind: shared.FieldText}})
-	f.SetValue(0, a.state().filter)
-	a.form = &formState{kind: formFilter, title: "Filter Report", form: f}
 }
 
 func (a *App) openSearch() {
 	title := "Search Review"
 	value := a.review.search
-	if a.space == SpaceInventory {
+	switch a.space {
+	case SpaceInventory:
 		title = "Search " + a.inventoryRootName()
 		value = a.inv.search
+	case SpaceReport:
+		title = "Search Report"
+		value = a.report.search
 	}
 	f := shared.NewForm([]shared.Field{{Name: "SEARCH", Label: "Quick search", Kind: shared.FieldText}})
 	f.SetValue(0, value)
@@ -1158,7 +1080,8 @@ func (a *App) openSearch() {
 }
 
 func (a *App) openSort() {
-	if a.space == SpaceInventory {
+	switch a.space {
+	case SpaceInventory:
 		dir := "ascending"
 		if !a.inv.sortAsc {
 			dir = "descending"
@@ -1169,17 +1092,28 @@ func (a *App) openSort() {
 			{Name: "GROUP", Label: "Group by", Kind: shared.FieldChoice, Options: a.inventoryGroupFields(), Default: groupOrNone(a.inv.groupField), Required: true},
 		})
 		a.form = &formState{kind: formSort, title: "Sort " + a.inventoryRootName(), form: f}
-		return
+	case SpaceReport:
+		dir := "ascending"
+		if !a.report.sortAsc {
+			dir = "descending"
+		}
+		f := shared.NewForm([]shared.Field{
+			{Name: "FIELD", Label: "Sort by", Kind: shared.FieldChoice, Options: reportSortFields, Default: a.report.sortField, Required: true},
+			{Name: "DIRECTION", Label: "Direction", Kind: shared.FieldChoice, Options: []string{"ascending", "descending"}, Default: dir, Required: true},
+			{Name: "GROUP", Label: "Group by", Kind: shared.FieldChoice, Options: a.reportGroupFields(), Default: groupOrNone(a.report.groupField), Required: true},
+		})
+		a.form = &formState{kind: formSort, title: "Sort Report", form: f}
+	default:
+		dir := "ascending"
+		if !a.review.sortAsc {
+			dir = "descending"
+		}
+		f := shared.NewForm([]shared.Field{
+			{Name: "FIELD", Label: "Sort by", Kind: shared.FieldChoice, Options: reviewSortFields, Default: a.review.sortField, Required: true},
+			{Name: "DIRECTION", Label: "Direction", Kind: shared.FieldChoice, Options: []string{"ascending", "descending"}, Default: dir, Required: true},
+		})
+		a.form = &formState{kind: formSort, title: "Sort Review", form: f}
 	}
-	dir := "ascending"
-	if !a.review.sortAsc {
-		dir = "descending"
-	}
-	f := shared.NewForm([]shared.Field{
-		{Name: "FIELD", Label: "Sort by", Kind: shared.FieldChoice, Options: reviewSortFields, Default: a.review.sortField, Required: true},
-		{Name: "DIRECTION", Label: "Direction", Kind: shared.FieldChoice, Options: []string{"ascending", "descending"}, Default: dir, Required: true},
-	})
-	a.form = &formState{kind: formSort, title: "Sort Review", form: f}
 }
 
 func groupOrNone(value string) string {
@@ -1192,9 +1126,13 @@ func groupOrNone(value string) string {
 func (a *App) searchMove(next bool) {
 	table := a.review.table
 	query := a.review.search
-	if a.space == SpaceInventory {
+	switch a.space {
+	case SpaceInventory:
 		table = a.inv.table
 		query = a.inv.search
+	case SpaceReport:
+		table = a.report.table
+		query = a.report.search
 	}
 	if query == "" {
 		a.setNotice("press / to search first", true)
@@ -1428,47 +1366,48 @@ func (a *App) submitForm() tea.Cmd {
 	switch f.kind {
 	case formFilter:
 		a.form = nil
-		if a.space == SpaceReview {
+		switch a.space {
+		case SpaceReview:
 			a.review.filter = values["FILTER"]
 			a.buildReview()
-			if a.review.filter == "" {
-				a.notice = "filter cleared"
-			} else {
-				a.notice = "filter: " + a.review.filter
-			}
-			return nil
+			a.notice = "filter: " + a.review.filter
+		case SpaceInventory:
+			a.inv.filter = values["FILTER"]
+			a.buildInventory()
+			a.notice = "filter: " + a.inv.filter
+		case SpaceReport:
+			a.report.filter = values["FILTER"]
+			a.buildReport()
+			a.notice = "filter: " + a.report.filter
 		}
-		a.state().filter = values["FILTER"]
-		a.rebuild()
-		if a.state().filter == "" {
+		if values["FILTER"] == "" {
 			a.notice = "filter cleared"
-		} else {
-			a.notice = "filter: " + a.state().filter
 		}
 		return nil
 	case formSearch:
 		a.form = nil
-		if a.space == SpaceInventory {
+		switch a.space {
+		case SpaceInventory:
 			a.inv.search = values["SEARCH"]
 			a.buildInventory()
-			if a.inv.search == "" {
-				a.notice = "search cleared"
-			} else {
-				a.notice = "search: " + a.inv.search
-			}
-			return nil
-		}
-		a.review.search = values["SEARCH"]
-		a.buildReview()
-		if a.review.search == "" {
-			a.notice = "search cleared"
-		} else {
+			a.notice = "search: " + a.inv.search
+		case SpaceReport:
+			a.report.search = values["SEARCH"]
+			a.buildReport()
+			a.notice = "search: " + a.report.search
+		default:
+			a.review.search = values["SEARCH"]
+			a.buildReview()
 			a.notice = "search: " + a.review.search
+		}
+		if values["SEARCH"] == "" {
+			a.notice = "search cleared"
 		}
 		return nil
 	case formSort:
 		a.form = nil
-		if a.space == SpaceInventory {
+		switch a.space {
+		case SpaceInventory:
 			a.inv.sortField = values["FIELD"]
 			a.inv.sortAsc = values["DIRECTION"] != "descending"
 			a.inv.groupField = values["GROUP"]
@@ -1480,12 +1419,24 @@ func (a *App) submitForm() tea.Cmd {
 			if a.inv.groupField != "" {
 				a.notice += " · grouped by " + a.inv.groupField
 			}
-			return nil
+		case SpaceReport:
+			a.report.sortField = values["FIELD"]
+			a.report.sortAsc = values["DIRECTION"] != "descending"
+			a.report.groupField = values["GROUP"]
+			if a.report.groupField == "none" {
+				a.report.groupField = ""
+			}
+			a.buildReport()
+			a.notice = "sorted by " + a.report.sortField + " " + sortArrow(a.report.sortAsc)
+			if a.report.groupField != "" {
+				a.notice += " · grouped by " + a.report.groupField
+			}
+		default:
+			a.review.sortField = values["FIELD"]
+			a.review.sortAsc = values["DIRECTION"] != "descending"
+			a.buildReview()
+			a.notice = "sorted by " + a.review.sortField + " " + sortArrow(a.review.sortAsc)
 		}
-		a.review.sortField = values["FIELD"]
-		a.review.sortAsc = values["DIRECTION"] != "descending"
-		a.buildReview()
-		a.notice = "sorted by " + a.review.sortField + " " + sortArrow(a.review.sortAsc)
 		return nil
 	case formNote:
 		t := f.targets[0]
@@ -1652,158 +1603,11 @@ func (a *App) runBatch(label string, commands [][]string) tea.Cmd {
 	}
 }
 
-// rebuild rebuilds every view's rows from the data. Only the current view's
-// filter and selection survive; a record that disappeared leaves them.
+// rebuild rebuilds every space's rows from the data.
 func (a *App) rebuild() {
 	a.buildReview()
 	a.buildInventory()
-	st := a.states[ViewReport]
-	items := a.items(ViewReport)
-	present := map[string]bool{}
-	for _, item := range items {
-		present[item.ID] = true
-	}
-	for id := range st.selected {
-		if !present[id] {
-			delete(st.selected, id)
-		}
-	}
-	st.list.SetItems(items)
-}
-
-func (a *App) items(v View) []shared.Item {
-	st := a.states[v]
-	var items []shared.Item
-	switch v {
-	case ViewComponents:
-		cs := append([]*Component(nil), a.data.Components...)
-		sortComponents(a.data, cs, false)
-		for _, c := range cs {
-			item := a.componentItem(v, c)
-			if Filter(st.filter, item.ID, item.Title, item.Meta, item.State) {
-				items = append(items, item)
-			}
-		}
-	case ViewAssets:
-		as := append([]*Asset(nil), a.data.Assets...)
-		sort.SliceStable(as, func(i, j int) bool { return as[i].ID < as[j].ID })
-		for _, asset := range as {
-			item := a.assetItem(asset)
-			if Filter(st.filter, item.ID, item.Title, item.Meta) {
-				items = append(items, item)
-			}
-		}
-	case ViewReport:
-		// The command's order is contractual (finding, product, version,
-		// ID); the list keeps it rather than sorting again.
-		for _, row := range a.data.Summaries {
-			item := a.summaryItem(row)
-			if Filter(st.filter, item.ID, item.Title, item.Meta, item.State,
-				row.Finding, row.Product, row.Version, row.Unsupported, row.EOL(),
-				targetSearch(row)) {
-				items = append(items, item)
-			}
-		}
-	}
-	return items
-}
-
-// summaryItem draws one report row without deriving any of its columns.
-func (a *App) summaryItem(row *SummaryRow) shared.Item {
-	meta := []string{
-		"CVEs " + row.CVEsText(),
-		"unsupported " + valueOr(row.Unsupported, "unknown"),
-		"EoL " + valueOr(row.EOL(), "unknown"),
-	}
-	if n := row.AssetCount(); n == 1 {
-		meta = append(meta, "1 asset")
-	} else {
-		meta = append(meta, fmt.Sprintf("%d assets", n))
-	}
-	severity, rank := row.CVEs.WorstSeverity, -1
-	if severity != "" {
-		rank = SeverityRank(severity)
-		severity = strings.ToLower(severity)
-	}
-	state := ""
-	if row.Verification.State != "" && row.Verification.State != "verified" {
-		state = row.Verification.State
-	}
-	return shared.Item{
-		ID: row.ID, Title: row.Title(), Meta: strings.Join(meta, " · "),
-		Severity: severity, SeverityRank: rank, State: state, Data: row,
-	}
-}
-
-// targetSearch is the report row's searchable target text.
-func targetSearch(row *SummaryRow) string {
-	var parts []string
-	for _, t := range row.Targets {
-		parts = append(parts, t.AssetID, t.ID, t.Hostname, t.Title())
-		parts = append(parts, t.IPs...)
-	}
-	return strings.Join(parts, " ")
-}
-
-func valueOr(value, fallback string) string {
-	if strings.TrimSpace(value) == "" {
-		return fallback
-	}
-	return value
-}
-
-func sortComponents(data Data, cs []*Component, bySeverity bool) {
-	sort.SliceStable(cs, func(i, j int) bool {
-		if bySeverity {
-			_, ri := data.WorstSeverity(cs[i].ID)
-			_, rj := data.WorstSeverity(cs[j].ID)
-			if ri >= 0 && rj < 0 {
-				return true
-			}
-			if ri < 0 && rj >= 0 {
-				return false
-			}
-			if ri >= 0 && rj >= 0 && ri != rj {
-				return ri < rj
-			}
-		}
-		return cs[i].ID < cs[j].ID
-	})
-}
-
-func (a *App) componentItem(v View, c *Component) shared.Item {
-	sev, rank := a.data.WorstSeverity(c.ID)
-	meta := strings.TrimSpace(c.Type + " · " + a.data.ComponentPlace(c))
-	if len(c.Review.Reasons) > 0 {
-		meta = strings.TrimSpace(meta + " · " + strings.Join(c.Review.Reasons, ", "))
-	}
-	title := c.Title()
-	if a.states[v].selected[c.ID] {
-		title = "[x] " + title
-	}
-	return shared.Item{
-		ID: c.ID, Title: title, Meta: meta, Severity: sev, SeverityRank: rank,
-		State: c.State(), Data: c,
-	}
-}
-
-func (a *App) assetItem(asset *Asset) shared.Item {
-	var meta []string
-	if asset.Type != "" {
-		meta = append(meta, asset.Type)
-	}
-	if asset.Site != "" {
-		meta = append(meta, asset.Site)
-	}
-	if len(asset.IPs) > 0 {
-		meta = append(meta, strings.Join(asset.IPs, ", "))
-	}
-	if n := len(a.data.ComponentsOn(asset.ID)); n == 1 {
-		meta = append(meta, "1 component")
-	} else if n > 1 {
-		meta = append(meta, fmt.Sprintf("%d components", n))
-	}
-	return shared.Item{ID: asset.ID, Title: asset.Title(), Meta: strings.Join(meta, " · "), Data: asset}
+	a.buildReport()
 }
 
 func splitList(s string) []string {
