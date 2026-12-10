@@ -38,15 +38,14 @@ and `COLORTERM` as the command line does.
 ## Spaces and keys
 
 The redesign replaces the four-view shell with three spaces. **Review** is the
-default work queue and **Inventory** is one full-width browser. **Report** is
-still the temporary old read-only summary list; the table-first Report is the
-next slice.
+default work queue, **Inventory** is one full-width browser and **Report** is
+the full-width six-column summary table.
 
 | Space | Key | Shows |
 | --- | --- | --- |
 | Review | `1` (default) | a full-width, grouped to-do queue: component, product/version, target/host, status/reason, coverage and updated |
 | Inventory | `2` | assets as expandable tree rows, or a flat component root; type filter, search, sort, grouping and coverage |
-| Report | `3` | temporary: the old verified `inventory-summary` list and read-only report detail |
+| Report | `3` | the verified `inventory-summary` rows: Software, Version, CVEs, Unsupported, EoL Date and Affected assets, with state markers |
 
 Review has no permanent preview. `enter` or a double click opens the
 inspector on demand: Decision, Evidence (newest first), Conflicts,
@@ -102,6 +101,32 @@ components or all of them; both preview the identities that move and stay.
 still runs one inventory command after confirmation, and a failure keeps the
 old rows.
 
+Report is read-only. Each row is one `inventory-summary` record; the table never
+derives report columns, and the row ID survives re-sorting, filtering and a
+refresh. The six columns fit by widening or dropping lower-priority support
+columns on a narrow terminal. Row markers say `!` (conflicting sources), `~`
+(stale assessment), `?` (missing assessment or an unknown support/EoL value)
+and `∅` (a later complete scan did not see it); the header counts conflicts,
+stale, incomplete, not-seen and
+unknown rows. `o` sorts and groups by finding, software, version, CVEs,
+support, assessment, coverage or EoL year; `f` filters by `software:`,
+`version:`, `finding:`, `cve:`, `severity:`, `unsupported:`, `eol:`, `asset:`,
+`status:`, `component:`, `coverage:`, `has:conflict`, `has:cve`, `is:stale`,
+`is:incomplete`, `is:unknown`, `is:not-seen` and `is:verified`; `/` is quick
+search. The table stays on the command's verified-only default. `a` exposes
+explicit scope actions to include unverified, allow stale or missing
+assessments, or include not-seen components; each action re-runs only
+`inventory summary` with that flag and the header names the active scope.
+
+`enter` or a double click opens the on-demand provenance inspector: the six
+values and stable ID, verification and decisions, assessment provenance,
+components, sources, coverage and not-seen/changed reasons, conflicts,
+affected assets and CVE details. `c` copies the six columns as one line, `Y`
+copies the stable row ID, and `y` copies the inspector text through
+`chainkit/tui` OSC 52. A refused summary, malformed line or warning appears
+in an inline strip above the table and the decoded rows stay usable; a failed
+base read leaves the old table and names the command.
+
 | Key | Action |
 | --- | --- |
 | `v` | verify the selected components; ask a note, and confirm a bulk decision |
@@ -113,13 +138,14 @@ old rows.
 | `a` | open the contextual action menu |
 | `f` | filter by field; `ctrl-f` clears filter and search |
 | `/` | quick search; `n`/`N` move between rows |
-| `o` | sort the Review queue, or sort/group Inventory |
+| `o` | sort the Review queue, or sort/group Inventory and Report |
 | `i`, `enter` | open or close the inspector |
 | `[`, `]` | previous or next inspector section |
 | `left`, `right` | fold a group, or expand/collapse an asset in Inventory |
 | `,`, `.` | show the assets or the components root in Inventory |
 | `t` | cycle the Inventory type filter |
-| `c` | show the Inventory coverage sheet |
+| `c` | show the Inventory coverage sheet, or copy the Report row |
+| `y`, `Y` | copy the inspector text or the stable row ID |
 | `n` | add an asset or component by hand |
 | `m` | merge the selected asset into another |
 | `S` | split components from the selected asset |
@@ -142,14 +168,15 @@ go test ./...
 
 The tests are headless: a fake runner records the exact commands, and
 `testdata/*.golden` pin Review, the Inventory asset tree and component root,
-the Inventory and Review inspectors, the Report placeholder, the
-sort/filter/selection states and the form and inline error states.
-`testdata/scans.jsonl` gives the browser its coverage denominators, and
+the Inventory, Review and Report inspectors, the six-column Report at full and
+narrow widths, the sort/filter/selection states and the form and inline error
+states. `testdata/scans.jsonl` gives the browser its coverage denominators, and
 `testdata/summary.jsonl` is the report rows the fake runner returns. The tests
 cover the merged browser, tree expansion, type filters, field filters, search,
-sort, grouping, coverage, the inspectors, add/merge/split confirmations,
-states, mouse and narrow placements. No test needs a terminal or tmux; the
-capture script is an explicit pass.
+sort, grouping, coverage, Report markers, scope flags, copy actions, the
+inspectors, add/merge/split confirmations, states, mouse and narrow
+placements. No test needs a terminal or tmux; the capture script is an explicit
+pass.
 
 The module needs the two local replaces `../../chainkit` and
 `../../chainkit/tui` because both are being rebuilt beside it.
@@ -158,15 +185,16 @@ The module needs the two local replaces `../../chainkit` and
 
 `scripts/capture_tmux.py` drives the interface in a private tmux server with
 the hand-written [testdata/store.jsonl](testdata/store.jsonl) copied to a
-temporary 0600 inventory. The fixture carries two assessments, so the
-temporary Report capture still shows real `inventory summary` rows. It builds
-both commands in a temporary directory and shows the Review groups, inspector,
-field filter, selection, bulk confirmation and note form; the Inventory asset
-tree, component root, inspector and coverage sheet; the Report, keyboard and
-mouse help, the palette and the missing-inventory error. Plain text
-screenshots are written to [docs/captures/](docs/captures/). It fails if either
-fixture changes, if an overlay cannot be left, if a session survives, or if a
-process remains:
+temporary 0600 inventory. A second fixture with two assessments
+([testdata/store-report.jsonl](testdata/store-report.jsonl)) supplies the
+verified `inventory summary` rows and their provenance. It builds both commands
+in a temporary directory and shows the Review groups, inspector, field filter,
+selection, bulk confirmation and note form; the Inventory asset tree, component
+root, inspector and coverage sheet; the Report table and provenance inspector,
+keyboard and mouse help, the palette and the missing-inventory error. Plain
+text screenshots are written to [docs/captures/](docs/captures/). It fails if
+either fixture changes, if an overlay cannot be left, if a session survives, or
+if a process remains:
 
 ```sh
 # from the inventory repository root
@@ -174,7 +202,7 @@ process remains:
 ```
 
 The captures use `--theme terminal`, `NO_COLOR=1` and a fixed 110x34 pane so
-they are stable text. The Review states come first, then the Inventory browser
-and coverage sheet, the Report placeholder, help and the error.
-`scripts/check.sh` runs only the script's `--help`, so the terminal pass stays
-an explicit step.
+they are stable text. Fifteen captures cover the Review states, the Inventory
+browser and coverage sheet, the Report table and provenance inspector, help,
+the palette and the error. `scripts/check.sh` runs only the script's `--help`,
+so the terminal pass stays an explicit step.

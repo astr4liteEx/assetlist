@@ -144,11 +144,14 @@ PATH="$PWD/../bin:$PATH" inventory tui
 
 Review is the daily work queue; Inventory is one browser whose asset rows
 expand to their components and services, with type filters, search, sort,
-grouping, an on-demand inspector and a coverage sheet. Report still reads
-`inventory summary` with the verified-only default and draws the six columns;
-it is read-only and refreshes with `ctrl-r`. Plain text captures of the three
-spaces and the main key states, made by
-[tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
+grouping, an on-demand inspector and a coverage sheet. Report is a full-width
+read-only table of the six `inventory summary` columns — Software, Version,
+CVEs, Unsupported, EoL Date and Affected assets — with sort, search, grouping,
+field filters, state markers and an on-demand provenance inspector. It keeps
+the command's verified-only default and refreshes with `ctrl-r`; the action
+menu can explicitly include unverified, incomplete or not-seen rows for a
+preview. Plain text captures of the three spaces and the main key states, made
+by [tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
 [tui/docs/captures/](tui/docs/captures/).
 
 ## Status
@@ -170,9 +173,11 @@ spaces and the main key states, made by
   Report spaces. It reads and changes data only through the commands;
   verification and rejection name the record revision they read. Review is a
   grouped work queue; Inventory is one browser with expandable asset rows,
-  filters, sort/group, an on-demand inspector and a coverage sheet. Report
-  still reads the verified `inventory-summary` rows and shows the six columns,
-  staying read-only and warning when a summary cannot be built.
+  filters, sort/group, an on-demand inspector and a coverage sheet. Report is
+  a read-only six-column summary table with sort, search, filters, grouping,
+  state markers, an on-demand provenance inspector and explicit preview
+  scope; a refused or malformed summary stays visible without stopping the
+  other spaces.
 - Step 8.1: `inventory summary`, the stable `inventory-summary` rows with the
   six report columns, provenance and the verified-only default. The schema is
   published in `schema/`; the fixtures cover verified rows, unverified

@@ -10,8 +10,10 @@ inventory summary | kb match --type report-finding --emit table
 ```
 
 The TUI's Report view reads this command too, with the verified-only default,
-and shows each row's six columns read-only. It never passes
-`--include-unverified`; that preview stays a command-line option.
+and shows each row's six columns read-only. Its action menu can explicitly
+turn on the same `--include-unverified`, `--allow-incomplete` and
+`--include-not-seen` previews; the header names the active scope, and turning
+every option off returns to the default. The table never changes a record.
 
 ## The six columns
 
