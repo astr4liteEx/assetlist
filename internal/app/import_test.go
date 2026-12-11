@@ -590,6 +590,27 @@ type assessmentView struct {
 			} `json:"product"`
 		} `json:"observations"`
 	} `json:"evidence"`
+	Support *struct {
+		Phase        string `json:"phase"`
+		Ends         string `json:"ends"`
+		Extended     string `json:"extended"`
+		ExtendedEnds string `json:"extended_ends"`
+	} `json:"support"`
+	Vulnx *struct {
+		CheckedAt      string   `json:"checked_at"`
+		CPE            string   `json:"cpe"`
+		Status         string   `json:"status"`
+		Seen           string   `json:"seen"`
+		Total          int      `json:"total"`
+		Undetermined   int      `json:"undetermined"`
+		WorstSeverity  string   `json:"worst_severity"`
+		KnownExploited []string `json:"known_exploited"`
+		FixedVersion   string   `json:"fixed_version"`
+		Top            []struct {
+			ID string `json:"id"`
+		} `json:"top"`
+		Error string `json:"error"`
+	} `json:"vulnx"`
 }
 
 // TestImportAssetcycleAssessment maps the checker's own kind onto the
@@ -977,6 +998,105 @@ func TestImportAssessmentV2RejectsEvidenceFromAnotherComponent(t *testing.T) {
 	}
 	if string(before) != string(after) {
 		t.Fatal("a refused assessment changed the inventory")
+	}
+}
+
+// TestImportAssessmentEvidenceFeedsSummary is the producer-to-consumer case:
+// the version 2 assessment assetcheck emits with support and vulnx evidence is
+// imported into an inventory, and summary prints the EoL and CVE columns from
+// it. The fixture is a recorded assetcheck assessment for the scan-newer
+// inventory; the producer test in assetcheck asserts the same members.
+func TestImportAssessmentEvidenceFeedsSummary(t *testing.T) {
+	inventory := newInventory(t)
+	mustImportFixture(t, inventory, "scan-newer")
+	mustRun(t, inventory, "component", "verify", "C-002", "--note", "checked the package list")
+	got := mustImportFixture(t, inventory, "assessment-evidence-v2")
+	if got.stderr != "" {
+		t.Fatalf("unexpected stderr: %q", got.stderr)
+	}
+
+	var stored *assessmentView
+	for _, row := range kindRecords(t, inventory, "inventory-assessment") {
+		if row.SubjectID != "C-002" {
+			continue
+		}
+		var a assessmentView
+		if err := json.Unmarshal([]byte(mustRun(t, inventory, "show", row.ID).stdout), &a); err != nil {
+			t.Fatalf("stored assessment does not decode: %v", err)
+		}
+		stored = &a
+	}
+	if stored == nil {
+		t.Fatal("the version 2 assessment was not stored")
+	}
+	if stored.Support == nil || stored.Support.Phase != "general support" ||
+		stored.Support.Ends != "2027-06-30" || stored.Support.Extended != "extended support" ||
+		stored.Support.ExtendedEnds != "2031-06-30" {
+		t.Fatalf("stored support = %#v", stored.Support)
+	}
+	if stored.Vulnx == nil || stored.Vulnx.Total != 3 || stored.Vulnx.Undetermined != 1 ||
+		stored.Vulnx.Status != "affected" || stored.Vulnx.Seen != "version" ||
+		stored.Vulnx.WorstSeverity != "high" || stored.Vulnx.FixedVersion != "8.5.64" ||
+		len(stored.Vulnx.KnownExploited) != 1 || stored.Vulnx.KnownExploited[0] != "CVE-2099-0002" {
+		t.Fatalf("stored vulnx = %#v", stored.Vulnx)
+	}
+	if len(stored.Vulnx.Top) != 2 || stored.Vulnx.Top[0].ID != "CVE-2099-0001" ||
+		stored.Vulnx.Top[1].ID != "CVE-2099-0002" {
+		t.Errorf("stored top CVEs = %#v", stored.Vulnx.Top)
+	}
+	if stored.Vulnx.CheckedAt != "2026-12-08T12:00:00Z" {
+		t.Errorf("checked_at = %q", stored.Vulnx.CheckedAt)
+	}
+
+	summary := mustRun(t, inventory, "summary")
+	rows, _ := summaryOutput(t, summary.stdout)
+	row := findSummary(rows, "Apache Tomcat", "8.5.63")
+	if row == nil {
+		t.Fatalf("no summary row for the verified component: %s", summary.stdout)
+	}
+	if row.EOLDate != "2027-06-30" {
+		t.Errorf("eol_date = %q, want the source date", row.EOLDate)
+	}
+	if row.CVEs.Error != "" || row.CVEs.Total != 3 || row.CVEs.WorstSeverity != "high" ||
+		len(row.CVEs.KnownExploited) != 1 || row.CVEs.Status != "affected" ||
+		row.CVEs.Seen != "version" || row.CVEs.FixedVersion != "8.5.64" {
+		t.Errorf("CVEs column = %#v", row.CVEs)
+	}
+
+	before, err := os.ReadFile(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustImportFixture(t, inventory, "assessment-evidence-v2")
+	after, err := os.ReadFile(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("importing the same evidence-bearing assessment twice changed the inventory")
+	}
+}
+
+// TestVerdictOnlyAssessmentShowsNotChecked accepts the legacy version 1
+// assessment and keeps the summary honest: no producer supplied support or
+// vulnerability evidence, so the EoL cell is empty and CVEs says not checked.
+func TestVerdictOnlyAssessmentShowsNotChecked(t *testing.T) {
+	inventory := newInventory(t)
+	mustImportFixture(t, inventory, "scan-newer")
+	mustRun(t, inventory, "component", "verify", "C-002", "--note", "checked the package list")
+	mustImportFixture(t, inventory, "assessment")
+
+	summary := mustRun(t, inventory, "summary")
+	rows, _ := summaryOutput(t, summary.stdout)
+	row := findSummary(rows, "Apache Tomcat", "8.5.63")
+	if row == nil {
+		t.Fatalf("no summary row for the verified component: %s", summary.stdout)
+	}
+	if row.EOLDate != "" {
+		t.Errorf("eol_date = %q, want empty for a verdict-only assessment", row.EOLDate)
+	}
+	if row.CVEs.Error != "not checked" || row.CVEs.Total != 0 {
+		t.Errorf("CVEs column = %#v, want not checked", row.CVEs)
 	}
 }
 
