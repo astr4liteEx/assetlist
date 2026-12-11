@@ -1,4 +1,4 @@
-// Package app holds the inventory command table and its in-process entry
+// Package app holds the assetlist command table and its in-process entry
 // point. Tests call Run with a temporary file, never a real inventory.
 package app
 
@@ -34,10 +34,10 @@ func NewTool() *cli.Tool {
 	t := &cli.Tool{
 		Name:    "assetlist",
 		Summary: "Keep a project's assets, components and the evidence about them in one file",
-		Long: "inventory keeps one project's assets, components, services, scans and\n" +
+		Long: "assetlist keeps one project's assets, components, services, scans and\n" +
 			"observations in one local JSON Lines file. It is the file's only writer.\n" +
 			"Hand-added components are verified; scan-created ones are not, until a person\n" +
-			"verifies or rejects them with the commands added in later steps.",
+			"verifies or rejects them.",
 		Version:        Version,
 		SchemaVersions: schemaVersions(),
 		Commands: []*cobra.Command{

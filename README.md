@@ -4,18 +4,14 @@ Keep one project's assets, the things that run on them, and the evidence about
 them in a single local JSON Lines file. The inventory is client data: it never
 leaves the project unless a person exports it.
 
-This repository is the phase 6 rebuild. It starts from the `assetlist` parts of
-the `cross-tool-plugins` snapshot and is being moved onto
-chainkit shared kinds and packages. The proof stays in
-`cross-tool-plugins` until this repository is ready.
+This repository is built on chainkit's shared kinds and packages. The
+assetlist and assetlist-tui commands are its two binaries.
 
 The stored model is decided in
 [docs/adr/0001-stored-model.md](docs/adr/0001-stored-model.md): one component
 kind, source sightings kept apart from the person's decisions, and
-verification on the component. Step 6.2 implements that model, the
-`assetlist.jsonl` store and the basic commands; verification is in step 6.4,
-merging and splitting are in 6.5, and importing shared records and scope is
-in 6.3.
+verification on the component. The `assetlist.jsonl` store, the basic commands,
+import, verification, merge and split are implemented.
 
 Keep the file local to the project, out of version control, and delete it with
 the project. Only hand-written fixtures with documentation addresses live in
@@ -185,22 +181,22 @@ preview. Plain text captures of the three spaces and the main key states, made
 by [tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
 [tui/docs/captures/](tui/docs/captures/).
 
-## Status
+## Implemented
 
-- Step 6.1: repository created from the isolated skeleton and the stored-model
+- Repository created from the isolated skeleton and the stored-model
   ADR accepted.
-- Step 6.2: six record kinds and their validation, the atomic JSON Lines
+- Six record kinds and their validation, the atomic JSON Lines
   store, the model projection and review rules, basic asset and component
   commands, hand-written ADR fixtures and Go tests.
-- Step 6.4: `component verify`, `component reject`, `component get --todo`,
+- `component verify`, `component reject`, `component get --todo`,
   the bulk hand-addition prompt and its fixtures and tests.
-- Step 6.5: `asset merge` and `asset split`, moving observations and
+- `asset merge` and `asset split`, moving observations and
   decisions atomically without rewriting the history they record.
-- Step 6.3: `assetlist import`, merging shared records and report scope rows into
+- `assetlist import`, merging shared records and report scope rows into
   assets, components, services, scans and append-only observations, with the
   rescan, older-scan, disagreeing-scanner, reused-address and filtered-scan
   cases covered by hand-written fixtures.
-- Step 9.2: `assetlist/tui`, a separate Go module with Review, Inventory and
+- `assetlist/tui`, a separate Go module with Review, Inventory and
   Report spaces. It reads and changes data only through the commands;
   verification and rejection name the record revision they read. Review is a
   grouped work queue; Inventory is one browser with expandable asset rows,
@@ -209,17 +205,17 @@ by [tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
   state markers, an on-demand provenance inspector and explicit preview
   scope; a refused or malformed summary stays visible without stopping the
   other spaces.
-- Step 8.1: `assetlist summary`, the stable `inventory-summary` rows with the
+- `assetlist summary`, the stable `inventory-summary` rows with the
   six report columns, provenance and the verified-only default. The schema is
   published in `schema/`; the fixtures cover verified rows, unverified
   previews, conflicts, coverage, stale assessments and stable identities.
-- Step 01.1: `component get` carries the asset context and related shared
+- `component get` carries the asset context and related shared
   observations; import stores the assessment's asset context and evidence and
   applies `assetcheck-resolution` answers to the named component.
-- Step 05.5: the exact write/exit contract (exit 3 for stale or failed writes,
+- The exact write/exit contract (exit 3 for stale or failed writes,
   16 MiB record limit), typed review flags in the versioned component view,
   merge/split revision guards and report-output contract tests.
-- Step 05.6: the TUI carries the host's `--file` into the extension, names the
+- The TUI carries the host's `--file` into the extension, names the
   guarded source, target and component revisions in its merge/split
   confirmation, and documents the live flag, theme path and help.
 - Branch `rebuild` is the integration branch. The repository has no remote.
