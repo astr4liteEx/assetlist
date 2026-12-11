@@ -87,8 +87,6 @@ func TestLoadFixtureAllKinds(t *testing.T) {
 	}
 }
 
-// TestLoadReportsEveryProblem makes a file with two bad lines useful: a
-// person sees all of them before fixing anything.
 // TestFixturesMatchADRCaseTable runs the stored-model cases from the ADR
 // through the hand-written files, so the fixtures are checked as evidence,
 // not only as syntactically valid lines.
@@ -149,6 +147,8 @@ func TestFixturesMatchADRCaseTable(t *testing.T) {
 	}
 }
 
+// TestLoadReportsEveryProblem makes a file with two bad lines useful: a
+// person sees all of them before fixing anything.
 func TestLoadReportsEveryProblem(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
 	data := "not json\n" + `{"kind":"inventory-asset","schema_version":1,"id":"A-001","hostname":"web01.example.test"}` + "\n" + "[]\n"

@@ -1,4 +1,4 @@
-// Command inventory keeps one project's assets, components and the evidence
+// Command assetlist keeps one project's assets, components and the evidence
 // about them in a single local JSON Lines file. See README.md.
 package main
 
