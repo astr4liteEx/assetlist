@@ -65,6 +65,8 @@ type assessmentRow struct {
 	Subject       *ckrecord.Component       `json:"subject"`
 	Asset         *model.AssetContext       `json:"asset,omitzero"`
 	Evidence      *model.AssessmentEvidence `json:"evidence,omitzero"`
+	Support       *model.Support            `json:"support,omitzero"`
+	Vulnx         *model.Vulnx              `json:"vulnx,omitzero"`
 	Outdated      string                    `json:"outdated"`
 	Unsupported   string                    `json:"unsupported"`
 	Action        string                    `json:"action"`
@@ -470,7 +472,7 @@ func checkAssessment(a *assessmentRow) string {
 	switch a.SchemaVersion {
 	case 1:
 		// Version 1 is the verdict-only legacy contract. It has no
-		// inventory context or observations to map.
+		// inventory context, observations or source evidence to map.
 	case 2:
 		if a.Asset == nil {
 			return "assessment schema version 2 has no asset context"
@@ -492,6 +494,34 @@ func checkAssessment(a *assessmentRow) string {
 	}
 	if _, ok := parseWhen(a.AssessedAt); !ok {
 		return fmt.Sprintf("%q is not a date or RFC 3339 time", a.AssessedAt)
+	}
+	if a.Support != nil {
+		if a.Support.Phase == "" && a.Support.Ends == "" &&
+			a.Support.Extended == "" && a.Support.ExtendedEnds == "" {
+			return "assessment support has no evidence"
+		}
+		for _, date := range []string{a.Support.Ends, a.Support.ExtendedEnds} {
+			if date == "" {
+				continue
+			}
+			if _, ok := parseWhen(date); !ok {
+				return fmt.Sprintf("assessment support date %q is not a date", date)
+			}
+		}
+	}
+	if a.Vulnx != nil {
+		if a.Vulnx.CPE == "" {
+			return "assessment vulnx summary has no cpe"
+		}
+		if a.Vulnx.CheckedAt == "" {
+			return "assessment vulnx summary has no checked_at"
+		}
+		if _, ok := parseWhen(a.Vulnx.CheckedAt); !ok {
+			return fmt.Sprintf("assessment vulnx checked_at %q is not a date or RFC 3339 time", a.Vulnx.CheckedAt)
+		}
+		if a.Vulnx.Total < 0 || a.Vulnx.Undetermined < 0 {
+			return "assessment vulnx summary has a negative count"
+		}
 	}
 	return ""
 }
@@ -1253,7 +1283,7 @@ func (p *plan) importAssessment(a *assessmentRow, path string, line int) {
 	rec := &model.Record{
 		Kind: model.KindAssessment, SchemaVersion: model.SchemaVersion,
 		SubjectID: a.SubjectID, Assessed: &identity,
-		Asset: a.Asset, Evidence: a.Evidence,
+		Asset: a.Asset, Evidence: a.Evidence, Support: a.Support, Vulnx: a.Vulnx,
 		Outdated: a.Outdated, Unsupported: a.Unsupported, Action: a.Action,
 		Latest: a.Latest, Reasons: slices.Clone(a.Reasons), AssessedAt: a.AssessedAt,
 	}

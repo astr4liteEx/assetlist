@@ -26,8 +26,12 @@ type summaryView struct {
 	Changed          bool   `json:"changed"`
 
 	CVEs struct {
+		Status         string   `json:"status"`
+		Seen           string   `json:"seen"`
 		Total          int      `json:"total"`
+		WorstSeverity  string   `json:"worst_severity"`
 		KnownExploited []string `json:"known_exploited"`
+		FixedVersion   string   `json:"fixed_version"`
 		Error          string   `json:"error"`
 		Top            []struct {
 			ID string `json:"id"`

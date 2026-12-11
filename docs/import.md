@@ -113,9 +113,15 @@ scope store and is left for a later decision.
 for each. The current contract is schema version 2: it keeps the verdict
 members, names the component by `subject_id`, carries the component's asset
 context (`asset`: asset and service IDs, hostname, aliases, addresses) and an
-`evidence` object with the shared `observation` records it used. Import stores
-all of that on the `inventory-assessment`, so the asset relation and the
-evidence survive even if the asset later changes.
+`evidence` object with the shared `observation` records it used. When a
+lifecycle or vulnerability source answered, it also carries optional `support`
+and `vulnx` evidence members: the support phase and end dates, and the
+vulnerability source's checked time, totals, severity, known-exploited CVEs,
+fixed version and top CVEs. Import stores all of that on the
+`inventory-assessment`, so the asset relation, the evidence and the summary's
+CVE/EoL columns survive even if the asset later changes. A verdict-only
+assessment has no such members; `summary` then says the CVEs were not checked
+and leaves the EoL date empty rather than inventing either.
 
 An assessment must name `subject_id`; a shared component that never came from
 this inventory cannot be attached and is refused. A version 2 assessment must

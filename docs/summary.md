@@ -31,6 +31,10 @@ Each record keeps the table's columns:
 `eol_date` is the compact form of `support.ends` (or `support.extended_ends`);
 both are present so a template can use either. `support`, `latest`,
 `outdated`, `action`, `stale` and `reasons` keep the checker's verdict.
+`support` and `vulnx` come from the imported assessment. When an older
+verdict-only assessment has no `vulnx` member, `cves.error` is `not checked`;
+when it has no `support` member, `eol_date` is empty. The command does not
+invent either column.
 
 A row names its finding, and a component appears in only one:
 
