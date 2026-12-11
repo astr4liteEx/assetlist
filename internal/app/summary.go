@@ -36,7 +36,7 @@ type summaryOptions struct {
 // inventory.
 func summaryCommand() *cobra.Command {
 	cmd := command("summary", "Print one report row per product, version and finding",
-		"assetlist summary", "assetlist summary --include-unverified", record.RoleSource)
+		"assetlist summary\nassetlist summary --include-unverified", record.RoleSource)
 	cmd.Annotations[cli.EmitsAnnotation] = summaryKind + ",problem"
 	cmd.Args = cobra.NoArgs
 	cmd.Flags().Bool("include-unverified", false, "Also print unverified components, for review")

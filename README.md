@@ -5,7 +5,11 @@ them in a single local JSON Lines file. The inventory is client data: it never
 leaves the project unless a person exports it.
 
 This repository is built on chainkit's shared kinds and packages. The
-assetlist and assetlist-tui commands are its two binaries.
+assetlist and assetlist-tui commands are its two binaries and share one
+version and one local release archive. It is checkout-only for now: build from
+this checkout or the sibling workspace; no published module or `go install`
+path exists. `scripts/release.sh --snapshot` builds the local Linux archives
+and `scripts/install.sh` installs from the checkout.
 
 The stored model is decided in
 [docs/adr/0001-stored-model.md](docs/adr/0001-stored-model.md): one component

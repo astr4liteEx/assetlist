@@ -143,7 +143,7 @@ PY
 
 echo "== shellcheck"
 if command -v shellcheck >/dev/null 2>&1; then
-	shellcheck scripts/check.sh
+	shellcheck scripts/check.sh scripts/release.sh scripts/install.sh scripts/test-packaging.sh
 else
 	echo "shellcheck is not installed; skipped"
 fi
@@ -174,5 +174,18 @@ if [ -f tui/go.mod ]; then
 else
 	fail "the inventory TUI module is missing"
 fi
+
+echo "== conformance"
+runner=${CHAINKIT_CONFORMANCE:-../chainkit/conformance/conformance.py}
+[ -f "$runner" ] || fail "chainkit conformance runner not found; set CHAINKIT_CONFORMANCE"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+go build -o "$tmp/assetlist" ./cmd/assetlist
+(cd tui && go build -o "$tmp/assetlist-tui" ./cmd/assetlist-tui)
+python3 "$runner" "$tmp/assetlist" --spec "${runner%/*}/specs/assetlist.json" --allow-blocked
+python3 "$runner" "$tmp/assetlist-tui" --spec "${runner%/*}/specs/assetlist-tui.json" --allow-blocked
+
+echo "== packaging"
+scripts/test-packaging.sh
 
 echo "all checks passed"

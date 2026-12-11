@@ -24,11 +24,17 @@ import (
 	tui "github.com/astr4liteEx/assetlist/tui"
 )
 
-const version = "dev"
+var version = "dev" // stamped by the shared release script
+
+// versionFlag prints the one identity --describe reports.
 
 func main() {
 	if has(os.Args[1:], "--describe") {
 		describe()
+		return
+	}
+	if has(os.Args[1:], "--version") {
+		fmt.Fprintln(os.Stdout, version)
 		return
 	}
 	fs := flag.NewFlagSet("assetlist-tui", flag.ContinueOnError)
