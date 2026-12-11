@@ -34,13 +34,14 @@ import (
 // importOptions are the flags that describe the one scan this invocation
 // imports. A scope-only import has no scan and needs none of the date flags.
 type importOptions struct {
-	files    []string
-	scan     string
-	scanner  string
-	seen     string
-	coverage string
-	depth    int
-	site     string
+	files         []string
+	scan          string
+	scanner       string
+	seen          string
+	coverage      string
+	depth         int
+	site          string
+	expectRecords int
 }
 
 // importRecord is one parsed input line. Exactly one of the pointers is set.
@@ -107,6 +108,7 @@ type scopeRow struct {
 // output as they were found; errors stop the import before anything is saved.
 type readImport struct {
 	records []importRecord
+	lines   int // non-blank record lines, for --expect-records
 	errors  int
 }
 
@@ -126,6 +128,7 @@ func importCommand() *cobra.Command {
 	cmd.Flags().String("coverage", "complete", "What the scan covered: complete or filtered")
 	cmd.Flags().Int("depth", 1, "The scan's depth; a later scan must be at least this deep to prove absence")
 	cmd.Flags().String("site", "", "The site new assets are at, and the only site they may match")
+	cmd.Flags().Int("expect-records", 0, "Refuse the import unless the input has this many non-blank records; detects a producer that stopped early")
 	cmd.Annotations[cli.InputAnnotation] = "records"
 	cmd.RunE = runImport
 	return cmd
@@ -135,7 +138,7 @@ func runImport(cmd *cobra.Command, args []string) error {
 	opts := importOptions{
 		files: args, scan: flag(cmd, "scan"), scanner: flag(cmd, "scanner"),
 		seen: flag(cmd, "seen"), coverage: flag(cmd, "coverage"),
-		depth: intFlag(cmd, "depth"), site: flag(cmd, "site"),
+		depth: intFlag(cmd, "depth"), site: flag(cmd, "site"), expectRecords: intFlag(cmd, "expect-records"),
 	}
 	if err := checkImportOptions(cmd, opts); err != nil {
 		return err
@@ -151,6 +154,10 @@ func runImport(cmd *cobra.Command, args []string) error {
 	if read.errors > 0 {
 		fmt.Fprintln(cmd.ErrOrStderr(), "assetlist: nothing was imported")
 		return cli.Exit(cli.ExitProblems, nil)
+	}
+	if opts.expectRecords > 0 && read.lines != opts.expectRecords {
+		fmt.Fprintln(cmd.ErrOrStderr(), "assetlist: nothing was imported")
+		return report(cmd, s.Path, 0, "records", "expected %d records, read %d; the producer may have stopped early, or pass --expect-records with the count you meant", opts.expectRecords, read.lines)
 	}
 	if len(read.records) == 0 {
 		return report(cmd, s.Path, 0, "input", "there are no host, component, service, observation, scope, assessment or resolution records to import")
@@ -174,6 +181,9 @@ func runImport(cmd *cobra.Command, args []string) error {
 }
 
 func checkImportOptions(cmd *cobra.Command, opts importOptions) error {
+	if cmd.Flags().Changed("expect-records") && opts.expectRecords <= 0 {
+		return cli.Usagef("--expect-records takes a positive count")
+	}
 	if !slices.Contains(model.Coverages, opts.coverage) {
 		return cli.Usagef("--coverage is complete or filtered, not %q", opts.coverage)
 	}
@@ -255,6 +265,7 @@ func readImportStream(cmd *cobra.Command, path string, r io.Reader, out *readImp
 			return cli.Exit(cli.ExitProblems, fmt.Errorf("read %s: %w", path, err))
 		}
 		line := rec.Line
+		out.lines++
 		switch rec.Kind {
 		case ckrecord.KindProblem:
 			// An upstream problem is passed on byte for byte. Its level
