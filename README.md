@@ -25,8 +25,14 @@ output belong here.
 ## Basic commands
 
 `--file <path>`, `$ASSETLIST_FILE`, or `./assetlist.jsonl` names the store.
-The file is created private (0600), written atomically, and never overwritten
-after another command changed it.
+The file is created private (0600) and replaced atomically, so a reader sees
+the old file or the new one. Commands that write take the folder lock, so two
+`assetlist` commands are serialized; each writes a replacement, re-reads and
+hashes the target, and renames only if it still has the revision it read. A
+command that could not complete that write writes nothing and exits 3. An
+editor that writes the file in place without taking the lock is outside this
+guarantee: a change made between the final re-read and the rename can still be
+overwritten. Use the commands, or stop the editor before a write.
 
 ```sh
 assetlist init
@@ -67,21 +73,28 @@ observations and the stored decision, never stored itself.
 
 A command that changes one named record also takes `--if-rev <rev>`: pass the
 record's printed `rev` to refuse the change if the record changed since it was
-read. `assetlist-tui` uses this for verification, rejection and version
-corrections.
+read. A stale revision is exit 3 and nothing is written; re-read and try again.
+`assetlist-tui` uses this for verification, rejection and version corrections.
+`asset merge` and `asset split` take the repeatable `--if-rev ID=REV` form so
+one command can guard every record its preview named; the TUI passes the source,
+target and selected component revisions. A missing or changed guarded record is
+exit 3 and the whole change is refused.
 
 `assetlist import` merges shared `host`, `component`, `service` and
 `observation` records and report `scope` rows. One invocation is one scan:
-`--scan` names it, `--seen` supplies a date when the records have no
-`observed_at` (the same name and date join `scanparse assets` and `scanparse
-results` for one scan), `--coverage filtered` stops a partial scan proving
-absence, and
+`--scan` names it, `--seen` sets the scan's explicit date (the same name and
+date join `scanparse assets` and `scanparse results` for one scan; it overrides
+the records' `observed_at` when given), `--coverage filtered` stops a partial
+scan proving absence, and
 `--depth` says how thorough it was. Imports append sightings and never change a
 verification, rejection or override; re-importing the same scan adds nothing
 twice. Scope rows name one host or address and stay on the asset as provenance;
 range rows are warned about, because the six stored kinds have no scope store.
-Upstream error problems leave the file untouched and exit 1. See
-[docs/import.md](docs/import.md) for the matching rules and every case.
+Upstream error problems leave the file untouched and exit 1. A shared record
+whose `schema_version` this importer does not know is refused the same way;
+missing versions are 1, and a report `scope` row is version 3. A write that
+cannot complete exits 3. See [docs/import.md](docs/import.md) for the matching
+rules and every case.
 
 `asset merge <source> --into <target>` corrects an asset split by mistake. The
 target's hand-written values win, its empty members are filled from the source,
@@ -95,7 +108,9 @@ components, their observations and their services to it. A service is copied
 when a component or sighting stays behind, and moves when nothing does.
 Verification, rejection and assessments are stored history and are never
 rewritten: a verified component whose place changed returns to the to-do list,
-while a rejection is only to-do again after a later sighting.
+while a rejection is only to-do again after a sighting dated after the
+rejection. Observations keep the scan date, so a same-day rescan is not
+distinguished as later.
 
 Several components can be added by hand in one file, one JSON object per line:
 
@@ -116,7 +131,9 @@ to-do state and any disagreement between sources. `component get` prints the
 component's asset context (with `view_version: 1`) and then its related
 sightings as shared observation records, so the pipeline to `assetcheck`
 carries the relation and the evidence to `assetlist import` without guessing
-by product name. `component set <id> notes
+by product name. The view's `review` carries typed `unverified`, `changed`,
+`seen_again`, `stale` and `not_seen` flags; the `reasons` words are for people,
+not for a consumer to parse. `component set <id> notes
 <text>` edits the free-text note without touching the identity, overrides or
 verification; `component unset <id> notes` clears it. The TUI's note form
 uses this command.
@@ -191,4 +208,7 @@ by [tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
 - Step 01.1: `component get` carries the asset context and related shared
   observations; import stores the assessment's asset context and evidence and
   applies `assetcheck-resolution` answers to the named component.
+- Step 05.5: the exact write/exit contract (exit 3 for stale or failed writes,
+  16 MiB record limit), typed review flags in the versioned component view,
+  merge/split revision guards and report-output contract tests.
 - Branch `rebuild` is the integration branch. The repository has no remote.
