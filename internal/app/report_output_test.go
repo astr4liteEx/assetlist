@@ -36,6 +36,43 @@ func TestSummaryReportOutputAfterTheProducerPath(t *testing.T) {
 	}
 }
 
+// TestSummaryReportOutputCarriesTheTableContract checks the members report's
+// six-column layout reads. It deliberately does not duplicate the layout: the
+// row stays typed, and report owns the section, columns and fallbacks.
+func TestSummaryReportOutputCarriesTheTableContract(t *testing.T) {
+	got := mustRun(t, summaryFixture("summary.jsonl"), "summary")
+	rows, _ := summaryOutput(t, got.stdout)
+	if len(rows) == 0 {
+		t.Fatal("summary printed no report rows")
+	}
+	findings := map[string]bool{"network-device": true, "operating-system": true, "hardware": true, "software": true}
+	unsupported := map[string]bool{"yes": true, "no": true, "unless-extended": true, "unknown": true}
+	for _, row := range rows {
+		if !findings[row.Finding] || row.Product == "" || row.Version == "" {
+			t.Errorf("row %s identity = %#v", row.ID, row)
+		}
+		if !unsupported[row.Unsupported] {
+			t.Errorf("row %s unsupported = %q", row.ID, row.Unsupported)
+		}
+		if row.CVEs.Total < 0 {
+			t.Errorf("row %s cves.total = %d", row.ID, row.CVEs.Total)
+		}
+		for _, cve := range row.CVEs.Top {
+			if cve.ID == "" {
+				t.Errorf("row %s has a CVE without an id", row.ID)
+			}
+		}
+		if row.Support != nil && row.Support.Ends != "" && row.EOLDate != row.Support.Ends {
+			t.Errorf("row %s eol_date = %q, support.ends = %q", row.ID, row.EOLDate, row.Support.Ends)
+		}
+		for _, target := range row.Targets {
+			if target.AssetID == "" || target.ID == "" || (target.Hostname == "" && len(target.IPs) == 0) {
+				t.Errorf("row %s target = %#v", row.ID, target)
+			}
+		}
+	}
+}
+
 func checkReportRows(t *testing.T, stdout string) {
 	t.Helper()
 	rows, _ := summaryOutput(t, stdout)
