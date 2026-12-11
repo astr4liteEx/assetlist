@@ -60,6 +60,18 @@ grep -q 'append-only' docs/import.md || fail "docs/import.md does not keep sight
 grep -q 'scope' docs/import.md || fail "docs/import.md does not cover report scope rows"
 grep -q 'assetlist summary' README.md || fail "README.md does not name assetlist summary"
 
+echo "== tui documentation"
+grep -q '^# assetlist/tui$' tui/README.md || fail "tui/README.md has the wrong title"
+grep -q -- '--assetlist' tui/README.md || fail "tui/README.md does not name --assetlist"
+if grep -qE -- '--inventory([^a-z-]|$)|inventory/themes' README.md tui/README.md; then
+	fail "the README still names the old TUI flag or theme path"
+fi
+for capture in tui/docs/captures/13-help.txt tui/docs/captures/14-palette.txt; do
+	if grep -qE 'report-tui|Runs' "$capture"; then
+		fail "$capture still speaks in report-tui's words"
+	fi
+done
+
 echo "== summary schema"
 PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
 import json

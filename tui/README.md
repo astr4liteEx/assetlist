@@ -1,4 +1,4 @@
-# inventory/tui
+# assetlist/tui
 
 The inventory's terminal interface. It is a separate Go module
 (`github.com/astr4liteEx/assetlist/tui`) because it draws with Bubble Tea and
@@ -9,9 +9,10 @@ It reads only through the inventory's public commands (`component get`,
 running its commands (`component verify|reject|add|set`, `asset add|set|merge|split`).
 A change
 names the record revision it read with `--if-rev`, so a record edited in
-another terminal is not decided by mistake; merge and split guard the source,
-target and selected component revisions with repeatable `ID=REV` pairs. A
-stale guard leaves the inventory untouched and the command exits 3. The TUI
+another terminal is not decided by mistake; merge guards the source, target
+and moved component revisions, and split guards the source and moved
+components, with repeatable `ID=REV` pairs. A stale guard leaves the inventory
+untouched and the command exits 3. The TUI
 reads the versioned `component get` view (`view_version: 1`) and refuses a
 missing or unknown view version or record schema version. It never opens the
 inventory file.
@@ -28,16 +29,19 @@ PATH="$PWD/../bin:$PATH" assetlist tui
 
 `assetlist tui` uses the extension protocol: the host finds
 `assetlist-tui` on `PATH`, reads its `--describe` answer and passes
-`ASSETLIST_BIN`, `ASSETLIST_FILE` and the global flags through.
+`ASSETLIST_BIN`. A global `assetlist --file PATH tui` is carried into the TUI
+as its `--file`; `assetlist tui --file PATH` does the same directly. An
+explicit `--file` after `tui` wins over the host value, which wins over
+`$ASSETLIST_FILE`, then `./assetlist.jsonl`.
 
-Flags: `--file` (defaults to `$ASSETLIST_FILE` or `./assetlist.jsonl`),
-`--theme` (`charm`, `terminal`, `light`, or a file under
-`$XDG_CONFIG_HOME/inventory/themes/`), and `--inventory` (the command to run,
-defaults to `$ASSETLIST_BIN` or `assetlist` on `PATH`). At startup it resolves
-that command to an absolute executable path, so a relative `PATH` entry and a
-path containing spaces both work; if it cannot be found or executed, the TUI
-prints a clear error and exits before drawing. Colour follows `NO_COLOR`, `TERM`
-and `COLORTERM` as the command line does.
+Flags: `--file` (the precedence above), `--theme` (`charm`, `terminal`,
+`light`, or a file under `$XDG_CONFIG_HOME/assetlist/themes/`), and
+`--assetlist` (the command to run, defaults to `$ASSETLIST_BIN` or `assetlist`
+on `PATH`). At startup it resolves that command to an absolute executable
+path, so a relative `PATH` entry and a path containing spaces both work; if it
+cannot be found or executed, the TUI prints a clear error and exits before
+drawing. Colour follows `NO_COLOR`, `TERM` and `COLORTERM` as the command line
+does.
 
 ## Spaces and keys
 
@@ -72,10 +76,12 @@ loaded records; no new command is run.
 `space` or `x` marks a row, `V` selects every visible row, a shift-click
 selects a range, and `esc` clears the selection. `v` and `r` decide the
 marked rows, or the cursor row when none are marked; a bulk action asks once
-and the confirmation lists the exact identities and revisions it will use.
-Every change runs the inventory command; a failed bulk command stops at the
-failure, names how many succeeded, keeps the old table, shows the command's
-stderr in an inline banner and refreshes.
+and the confirmation lists the exact identities it will decide, while each
+command guards the revision it read with `--if-rev`. Every change runs the
+inventory command; a failed bulk command stops at the failure, names how many
+succeeded, keeps the old table, shows the command's stderr in an inline banner
+and refreshes. A write that could not complete is shown as `nothing was
+written (exit 3)`.
 
 Inventory starts on Assets. `,` and `.` switch the root, `left`/`right`
 expand or collapse an asset row, and a click on its `▸`/`▾` marker does the
@@ -99,7 +105,10 @@ and components and sightings for a service. `[`/`]` walk the sections.
 
 Actions follow the selected record: on an asset (or one of its children)
 `m` merges it into a target picked from the other assets and `S` splits selected
-components or all of them; both preview the identities that move and stay.
+components or all of them; both preview the identities, revisions and what
+moves or stays. Merge guards the source, target and moved components; split
+guards the source and moved components (the new asset has no revision yet). A
+changed guard refuses the command with exit 3 and writes nothing.
 `n` adds an asset or component, pre-filling the asset when one is in context.
 `v`, `s`, `r`, `e` decide components from the component root. Every action
 still runs one inventory command after confirmation, and a failure keeps the
@@ -119,8 +128,8 @@ support, assessment, coverage or EoL year; `f` filters by `software:`,
 `is:incomplete`, `is:unknown`, `is:not-seen` and `is:verified`; `/` is quick
 search. The table stays on the command's verified-only default. `a` exposes
 explicit scope actions to include unverified, allow stale or missing
-assessments, or include not-seen components; each action re-runs only
-`assetlist summary` with that flag and the header names the active scope.
+assessments, or include not-seen components; each action re-reads the inventory
+and `assetlist summary` with that flag and the header names the active scope.
 
 `enter` or a double click opens the on-demand provenance inspector: the six
 values and stable ID, verification and decisions, assessment provenance,

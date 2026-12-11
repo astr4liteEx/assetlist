@@ -58,7 +58,13 @@ func NewTool() *cli.Tool {
 
 // Run is the whole program apart from the process's streams.
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	return cli.Run(ctx, NewTool(), args, stdin, stdout, stderr)
+	return runTool(ctx, NewTool(), args, stdin, stdout, stderr)
+}
+
+// runTool is Run with the tool supplied, so a test can replace extension
+// dispatch without running another process.
+func runTool(ctx context.Context, tool *cli.Tool, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return cli.Run(ctx, tool, carryTUIFile(args), stdin, stdout, stderr)
 }
 
 func schemaVersions() map[string]int {

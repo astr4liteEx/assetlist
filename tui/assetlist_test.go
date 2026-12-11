@@ -244,7 +244,7 @@ func TestInventoryActionsUseCommandsAndShowIdentities(t *testing.T) {
 		t.Fatal("yes did not return the merge command")
 	}
 	a.Update(cmd())
-	if key(runner.calls[0]) != "asset merge A-001 --into A-002 --if-rev A-001=aaaa000000000001 --if-rev A-002=aaaa000000000002" {
+	if key(runner.calls[0]) != "asset merge A-001 --into A-002 --if-rev A-001=aaaa000000000001 --if-rev A-002=aaaa000000000002 --if-rev C-001=1111111111111111 --if-rev C-002=2222222222222222 --if-rev C-003=3333333333333333" {
 		t.Errorf("merge command = %s", key(runner.calls[0]))
 	}
 

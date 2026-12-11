@@ -356,6 +356,12 @@ func TestMergeAndSplitRequireTheReadRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	got = runInvoke(t, path, "asset", "merge", "A-002", "--into", "A-001",
+		"--if-rev", "A-002="+source.Rev, "--if-rev", "A-001="+target.Rev,
+		"--if-rev", "C-002="+staleRev(component.Rev))
+	if got.code != 3 || !strings.Contains(got.stderr, "C-002 changed since it was read") {
+		t.Fatalf("stale merge component = %d, %q; want exit 3", got.code, got.stderr)
+	}
 	got = runInvoke(t, path, "asset", "split", "A-002", "C-002",
 		"--hostname", "web03.example.test",
 		"--if-rev", "A-002="+source.Rev, "--if-rev", "C-002="+staleRev(component.Rev))

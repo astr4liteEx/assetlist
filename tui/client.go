@@ -327,3 +327,14 @@ func DefaultFile(getenv func(string) string) string {
 	}
 	return "assetlist.jsonl"
 }
+
+// ResolveFile picks the inventory for this run. An explicit --file wins over
+// $ASSETLIST_FILE, which wins over the command's own default. The host also
+// forwards its global --file as an explicit flag, so the host value beats the
+// environment unless the TUI command repeats --file.
+func ResolveFile(explicit string, getenv func(string) string) string {
+	if path := strings.TrimSpace(explicit); path != "" {
+		return path
+	}
+	return DefaultFile(getenv)
+}

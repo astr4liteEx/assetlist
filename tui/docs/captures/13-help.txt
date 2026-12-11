@@ -1,7 +1,7 @@
 assetlist  Report  assetlist.jsonl
 1 Review · 2 Inventory · 3 Report · 2 rows · verified only
            ╭─ Keys ───────────────────────────────────────────────────────────────────────────────╮
-           │Actions use report-tui's key names; ctrl-p opens the command palette.                 │
+           │assetlist keys; ctrl-p opens the command palette.                                     │
            │                                                                                      │
            │Mouse: click select · double-click inspect · shift-click range · wheel scroll · heade…│
            │                                                                                      │
@@ -14,8 +14,8 @@ assetlist  Report  assetlist.jsonl
            │k, up  Move up                                                                        │
            │g  Go to the top                                                                      │
            │G  Go to the bottom                                                                   │
-           │enter  Expand the item, or give a run the keys                                        │
-           │esc  Leave the expanded item, or Runs                                                 │
+           │enter  Open the selected row, or expand the asset                                     │
+           │esc  Close the inspector, or leave the expanded item                                  │
            │y  Copy the selected item's text                                                      │
            │Y  Copy the selected item's ID or path                                                │
            │1  Show the Review queue                                                              │
