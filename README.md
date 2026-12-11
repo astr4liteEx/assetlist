@@ -113,9 +113,10 @@ A component's current identity is computed from its source sightings and the
 person's overrides every time it is read, so the stored component does not
 copy the scanner's value. `component get` and `show` also print the derived
 to-do state and any disagreement between sources. `component get` prints the
-component's asset context and then its related sightings as shared observation
-records, so the pipeline to `assetcheck` carries the relation and the evidence
-to `assetlist import` without guessing by product name. `component set <id> notes
+component's asset context (with `view_version: 1`) and then its related
+sightings as shared observation records, so the pipeline to `assetcheck`
+carries the relation and the evidence to `assetlist import` without guessing
+by product name. `component set <id> notes
 <text>` edits the free-text note without touching the identity, overrides or
 verification; `component unset <id> notes` clears it. The TUI's note form
 uses this command.

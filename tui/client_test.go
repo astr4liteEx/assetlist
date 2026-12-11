@@ -174,3 +174,12 @@ func TestComponentGetSkipsSharedObservationEvidence(t *testing.T) {
 		t.Fatalf("components = %#v, warnings = %v", components, warnings)
 	}
 }
+
+func TestComponentGetRefusesAnUnknownViewVersion(t *testing.T) {
+	text := `{"kind":"inventory-component","schema_version":1,"view_version":2,"id":"C-001","type":"software","asset_id":"A-001","identity":{"product":"nginx","version":"1.24"}}` + "\n"
+	var components []*Component
+	_, err := decodeLines(text, &components)
+	if err == nil || !strings.Contains(err.Error(), "view version 2") {
+		t.Fatalf("err = %v, want an unknown view version", err)
+	}
+}

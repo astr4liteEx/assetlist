@@ -177,6 +177,9 @@ func appendLine(into any, raw []byte) error {
 		if item.Kind != "inventory-component" {
 			return fmt.Errorf("%q is not an inventory-component", item.Kind)
 		}
+		if item.ViewVersion > 1 {
+			return fmt.Errorf("component get view version %d is not known to this version", item.ViewVersion)
+		}
 		*target = append(*target, &item)
 	case *[]*Asset:
 		var item Asset

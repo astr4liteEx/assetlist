@@ -56,6 +56,7 @@ type review struct {
 type recordView struct {
 	Kind          string   `json:"kind"`
 	SchemaVersion int      `json:"schema_version"`
+	ViewVersion   int      `json:"view_version"`
 	ID            string   `json:"id"`
 	Rev           string   `json:"rev"`
 	Hostname      string   `json:"hostname"`

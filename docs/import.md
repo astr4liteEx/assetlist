@@ -136,8 +136,8 @@ service, scan or sighting. A later `check` therefore finds the saved answers.
 
 ## Hand-off to assetcheck
 
-`assetlist component get` prints the component view with its derived
-`identity`, its `asset` context and its `review`, followed by one shared
+`assetlist component get` prints the component view (`view_version: 1`) with
+its derived `identity`, its `asset` context and its `review`, followed by one shared
 `observation` record for each sighting the inventory relates to that
 component. The observation's `product` is filled from the projected identity
 and its `component_id` and `observation_id` extras keep the inventory

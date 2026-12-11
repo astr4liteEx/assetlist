@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/astr4liteEx/assetlist/schema/inventory-component-view.schema.json",
+  "title": "assetlist component view",
+  "description": "One `assetlist component get` or `show` component record. The component's related scanner claims follow it in the same stream as shared observation records with component_id and observation_id extras.",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "inventory-component"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "view_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "enum": ["os", "hardware", "software"]
+    },
+    "asset_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "identity": {
+      "type": "object",
+      "description": "The component's computed identity."
+    },
+    "asset": {
+      "type": "object",
+      "description": "The asset and service context the component belongs to.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "service_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hostname": {
+          "type": "string",
+          "minLength": 1
+        },
+        "aliases": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        },
+        "ips": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        },
+        "macs": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        },
+        "site": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "review": {
+      "type": "object",
+      "description": "The derived to-do state, conflicts and applying assessment."
+    }
+  },
+  "required": ["kind", "schema_version", "view_version", "id", "type", "identity", "review"],
+  "additionalProperties": true
+}

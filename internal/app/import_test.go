@@ -766,6 +766,9 @@ func TestImportTwoHostsKeepsClaimOnTheRightComponent(t *testing.T) {
 	if web01ID == web02ID {
 		t.Fatalf("both hosts share component %s", web01ID)
 	}
+	if web01.ViewVersion != 1 || web02.ViewVersion != 1 {
+		t.Fatalf("component view version = %d and %d, want 1", web01.ViewVersion, web02.ViewVersion)
+	}
 	if web01.Asset == nil || len(web01.Asset.IPs) != 1 || web01.Asset.IPs[0] != "192.0.2.10" ||
 		web02.Asset == nil || len(web02.Asset.IPs) != 1 || web02.Asset.IPs[0] != "192.0.2.11" {
 		t.Fatalf("asset context = %#v and %#v", web01.Asset, web02.Asset)

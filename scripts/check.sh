@@ -39,7 +39,8 @@ done
 
 echo "== documentation"
 for file in README.md AGENTS.md LICENSE .gitignore docs/adr/0001-stored-model.md \
-	docs/import.md docs/summary.md schema/inventory-summary.schema.json scripts/check.sh; do
+	docs/import.md docs/summary.md schema/inventory-summary.schema.json \
+	schema/inventory-component-view.schema.json scripts/check.sh; do
 	[ -f "$file" ] || fail "missing $file"
 done
 
@@ -78,6 +79,17 @@ if schema['properties']['kind'].get('const') != 'inventory-summary':
     sys.exit(1)
 if schema.get('additionalProperties') is not True:
     print('summary schema does not keep unknown members', file=sys.stderr)
+    sys.exit(1)
+
+view = json.load(open('schema/inventory-component-view.schema.json'))
+if view['properties']['kind'].get('const') != 'inventory-component':
+    print('component view schema kind is not inventory-component', file=sys.stderr)
+    sys.exit(1)
+if view['properties']['view_version'].get('const') != 1:
+    print('component view schema version is not 1', file=sys.stderr)
+    sys.exit(1)
+if 'view_version' not in view.get('required', []):
+    print('component view schema does not require view_version', file=sys.stderr)
     sys.exit(1)
 PY
 
