@@ -88,6 +88,7 @@ func describeTo(w io.Writer) error {
 			`"inventory-component":{"min":1,"max":1},` +
 			`"inventory-service":{"min":1,"max":1},` +
 			`"inventory-observation":{"min":1,"max":1},` +
+			`"inventory-assessment":{"min":1,"max":1},` +
 			`"inventory-scan":{"min":1,"max":1},` +
 			`"inventory-summary":{"min":1,"max":1}}}`),
 	}

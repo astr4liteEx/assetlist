@@ -128,6 +128,16 @@ func report(cmd *cobra.Command, path string, line int, rule, format string, a ..
 	return cli.Exit(cli.ExitProblems, nil)
 }
 
+// reportUnavailable writes one problem on both streams and ends the command
+// with exit 3: the command could not do the work, and the output says nothing
+// about the input. A stale revision, a lock timeout and a failed write use it.
+func reportUnavailable(cmd *cobra.Command, path string, line int, rule, format string, a ...any) error {
+	if err := emitProblem(cmd, path, line, rule, format, a...); err != nil {
+		return cli.Exit(cli.ExitUnavailable, err)
+	}
+	return cli.Exit(cli.ExitUnavailable, nil)
+}
+
 // open loads the inventory, or reports why it cannot.
 func open(cmd *cobra.Command) (*store.Store, error) {
 	path := filePath(cmd)
@@ -155,7 +165,7 @@ func finish(cmd *cobra.Command, s *store.Store, changed ...*model.Record) error 
 		if errors.Is(err, store.ErrChanged) {
 			rule = "rev"
 		}
-		return report(cmd, s.Path, 0, rule, "%v", err)
+		return reportUnavailable(cmd, s.Path, 0, rule, "%v", err)
 	}
 	for _, rec := range changed {
 		if rec.Kind == model.KindComponent {
@@ -201,7 +211,7 @@ func ifRev(cmd *cobra.Command, rec *model.Record) error {
 		return nil
 	}
 	if got := revision(rec); got != want {
-		return report(cmd, filePath(cmd), 0, "rev", "%s changed since it was read; refreshed, try again", rec.ID)
+		return reportUnavailable(cmd, filePath(cmd), 0, "rev", "%s changed since it was read; refreshed, try again", rec.ID)
 	}
 	return nil
 }
@@ -210,6 +220,31 @@ func ifRev(cmd *cobra.Command, rec *model.Record) error {
 // on a command that changes one named record.
 func addIfRev(cmd *cobra.Command) {
 	cmd.Flags().String("if-rev", "", "Refuse the change if the record's rev is not this one")
+}
+
+// addRevisionPairs gives a multi-record command a repeatable ID=REV guard.
+func addRevisionPairs(cmd *cobra.Command) {
+	cmd.Flags().StringArray("if-rev", nil, "Refuse the change unless this record still has this rev: ID=REV (repeatable)")
+}
+
+// checkRevisionPairs refuses a multi-record change whose preview saw an older
+// revision of a guarded record. Nothing has been changed when it runs.
+func checkRevisionPairs(cmd *cobra.Command, s *store.Store) error {
+	pairs, _ := cmd.Flags().GetStringArray("if-rev")
+	for _, pair := range pairs {
+		id, want, ok := strings.Cut(pair, "=")
+		if !ok || id == "" || want == "" {
+			return cli.Usagef("--if-rev takes ID=REV, not %q", pair)
+		}
+		rec := s.Find(id)
+		if rec == nil {
+			return reportUnavailable(cmd, s.Path, 0, "rev", "%s is not here any more; re-read and try again", id)
+		}
+		if got := revision(rec); got != want {
+			return reportUnavailable(cmd, s.Path, 0, "rev", "%s changed since it was read; refreshed, try again", id)
+		}
+	}
+	return nil
 }
 
 func revisionHash(b []byte) string {
@@ -240,7 +275,7 @@ func initCommand() *cobra.Command {
 			return report(cmd, path, 0, "write", "there is an inventory here already")
 		}
 		if err := s.Save(); err != nil {
-			return report(cmd, path, 0, "write", "%v", err)
+			return reportUnavailable(cmd, path, 0, "write", "%v", err)
 		}
 		return nil
 	}
@@ -623,7 +658,7 @@ type componentOutput struct {
 // reviewOf derives a component's to-do state from the store as it is now.
 func reviewOf(s *store.Store, c *model.Record) model.Review {
 	records := s.Records()
-	return model.ReviewComponent(c, model.Project(c, records), records, records, model.FindAssessment(c.ID, records))
+	return model.ReviewComponent(c, model.Project(c, records), records, records, records)
 }
 
 // assetOf is the asset context a component read carries. The service ID is
@@ -647,13 +682,12 @@ func assetOf(s *store.Store, c *model.Record) *assetView {
 func printComponent(cmd *cobra.Command, s *store.Store, c *model.Record) error {
 	records := s.Records()
 	projection := model.Project(c, records)
-	assessment := model.FindAssessment(c.ID, records)
 	view := componentOutput{
 		Record:      c.Stored(),
 		ViewVersion: ComponentViewVersion,
 		Identity:    projection.Identity,
 		Asset:       assetOf(s, c),
-		Review:      model.ReviewComponent(c, projection, records, records, assessment),
+		Review:      model.ReviewComponent(c, projection, records, records, records),
 	}
 	if c.ServiceID != "" {
 		if service := s.Get(model.KindService, c.ServiceID); service != nil {

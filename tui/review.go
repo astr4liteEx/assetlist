@@ -63,11 +63,8 @@ func (a *App) reviewCounts() reviewCounts {
 		if len(c.Review.Conflicts) > 0 {
 			counts.conflicts++
 		}
-		for _, reason := range c.Review.Reasons {
-			if strings.Contains(strings.ToLower(reason), "seen again") {
-				counts.seenAgain++
-				break
-			}
+		if c.Review.SeenAgain {
+			counts.seenAgain++
 		}
 		counts.sources += len(a.data.ObservationsFor(c.ID))
 	}
@@ -183,15 +180,14 @@ func observationsHaveCVE(observations []*Observation) bool {
 // reviewCategory chooses the group a component belongs to. The order is the
 // design's: unverified first, then conflict, stale, not seen, and the rest.
 func reviewCategory(c *Component) (string, string) {
-	reasons := strings.ToLower(strings.Join(c.Review.Reasons, " "))
 	switch {
-	case c.State() == "unverified" || strings.Contains(reasons, "unverified"):
+	case c.State() == "unverified" || c.Review.Unverified:
 		return "unverified", "unverified"
-	case len(c.Review.Conflicts) > 0 || strings.Contains(reasons, "conflict"):
+	case len(c.Review.Conflicts) > 0:
 		return "conflict", "conflict"
-	case (c.Review.Assessment != nil && c.Review.Assessment.Stale) || strings.Contains(reasons, "stale"):
+	case c.Review.Stale:
 		return "stale", "stale"
-	case c.Review.NotSeen || strings.Contains(reasons, "not seen"):
+	case c.Review.NotSeen:
 		return "not seen", "not seen"
 	default:
 		return "rejected/other", "rejected/other"
@@ -413,7 +409,7 @@ func matchReviewToken(row reviewRow, token string) bool {
 	case "is":
 		switch value {
 		case "stale":
-			return (row.component.Review.Assessment != nil && row.component.Review.Assessment.Stale) || row.category == "stale"
+			return row.component.Review.Stale || row.category == "stale"
 		case "not-seen", "notseen":
 			return row.component.Review.NotSeen || row.category == "not seen"
 		case "unverified":
@@ -541,6 +537,9 @@ func (a *App) reviewInspectorLines(c *Component) []string {
 	}
 	if len(c.Review.Reasons) > 0 {
 		add(a.field("Reasons", strings.Join(c.Review.Reasons, ", ")))
+	}
+	if c.Review.Stale {
+		add(a.theme.Paint(shared.TokenWarn, "The newest assessment no longer applies to this identity."))
 	}
 
 	section(fmt.Sprintf("Evidence (%d)", len(a.data.ObservationsFor(c.ID))))

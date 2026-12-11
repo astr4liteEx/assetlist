@@ -105,9 +105,6 @@ func newSummaryIndex(records []*model.Record) *summaryIndex {
 			x.assessments[r.SubjectID] = append(x.assessments[r.SubjectID], r)
 		}
 	}
-	for subject := range x.assessments {
-		sortAssessments(x.assessments[subject])
-	}
 	return x
 }
 
@@ -231,33 +228,16 @@ func useVerb(n int) string {
 
 // chooseAssessment picks the newest assessment that still applies to the
 // identity being reported. If none applies, the newest assessment is stale.
+// The choice is the model's so component get, show and summary agree.
 func (x *summaryIndex) chooseAssessment(c *model.Record, identity model.Identity) assessmentChoice {
 	list := x.assessments[c.ID]
-	for _, a := range list {
-		if model.Applies(a, identity) {
-			return assessmentChoice{rec: a, status: "current"}
-		}
+	if a := model.FindAssessment(c.ID, identity, list); a != nil {
+		return assessmentChoice{rec: a, status: "current"}
 	}
-	if len(list) > 0 {
-		return assessmentChoice{rec: list[0], status: "stale"}
+	if a := model.NewestAssessment(c.ID, list); a != nil {
+		return assessmentChoice{rec: a, status: "stale"}
 	}
 	return assessmentChoice{status: "missing"}
-}
-
-func sortAssessments(list []*model.Record) {
-	sort.SliceStable(list, func(i, j int) bool {
-		a, b := list[i], list[j]
-		if a.AssessedAt != b.AssessedAt {
-			if a.AssessedAt == "" {
-				return false
-			}
-			if b.AssessedAt == "" {
-				return true
-			}
-			return a.AssessedAt > b.AssessedAt
-		}
-		return a.ID > b.ID
-	})
 }
 
 // summaryPart is one component's contribution to a row.

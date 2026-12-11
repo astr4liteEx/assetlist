@@ -189,7 +189,7 @@ func TestAssessmentAppliesOnlyToTheSameIdentity(t *testing.T) {
 	if !Applies(a, p.Identity) {
 		t.Fatal("an assessment of the same identity does not apply")
 	}
-	review := ReviewComponent(c, p, []*Record{agree}, nil, a)
+	review := ReviewComponent(c, p, []*Record{agree}, nil, []*Record{a})
 	if review.Assessment == nil {
 		t.Fatal("an applicable assessment is missing from review")
 	}
@@ -198,9 +198,42 @@ func TestAssessmentAppliesOnlyToTheSameIdentity(t *testing.T) {
 	if Applies(a, p.Identity) {
 		t.Fatal("an assessment of an old identity still applies")
 	}
-	review = ReviewComponent(c, p, []*Record{agree, changed}, nil, a)
+	review = ReviewComponent(c, p, []*Record{agree, changed}, nil, []*Record{a})
 	if review.Assessment != nil {
 		t.Fatal("a stale assessment is still shown as applicable")
+	}
+	if !review.Stale {
+		t.Fatal("a non-applicable assessment is not marked stale")
+	}
+}
+
+// TestNewestApplicableAssessmentIgnoresANewerStaleOne keeps the choice one
+// rule: the newest assessment that applies wins even when a newer assessment
+// is already stale, and Stale only says no assessment applies.
+func TestNewestApplicableAssessmentIgnoresANewerStaleOne(t *testing.T) {
+	c := testComponent("C-001")
+	agree := testObservation("O-001", c.ID, "2026-01-15", "nessus", "1.0")
+	p := Project(c, []*Record{agree})
+	current := Identity{AssetID: c.AssetID, Product: "Apache Tomcat", Version: "1.0"}
+	stale := Identity{AssetID: c.AssetID, Product: "Apache Tomcat", Version: "2.0"}
+	older := &Record{
+		Kind: KindAssessment, SchemaVersion: SchemaVersion, ID: "AS-001", SubjectID: c.ID,
+		Assessed: &current, Action: "update", AssessedAt: "2026-01-01T10:00:00Z",
+	}
+	newer := &Record{
+		Kind: KindAssessment, SchemaVersion: SchemaVersion, ID: "AS-002", SubjectID: c.ID,
+		Assessed: &stale, Action: "upgrade", AssessedAt: "2026-03-01T10:00:00Z",
+	}
+	list := []*Record{newer, older}
+	if got := NewestAssessment(c.ID, list); got == nil || got.ID != "AS-002" {
+		t.Fatalf("newest assessment = %#v", got)
+	}
+	if got := FindAssessment(c.ID, p.Identity, list); got == nil || got.ID != "AS-001" {
+		t.Fatalf("newest applicable assessment = %#v", got)
+	}
+	review := ReviewComponent(c, p, []*Record{agree}, nil, list)
+	if review.Assessment == nil || review.Assessment.ID != "AS-001" || review.Stale {
+		t.Fatalf("review assessment = %#v stale=%v", review.Assessment, review.Stale)
 	}
 }
 

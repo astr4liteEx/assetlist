@@ -30,7 +30,10 @@ Each record keeps the table's columns:
 
 `eol_date` is the compact form of `support.ends` (or `support.extended_ends`);
 both are present so a template can use either. `support`, `latest`,
-`outdated`, `action`, `stale` and `reasons` keep the checker's verdict.
+`outdated`, `action`, `stale` and `reasons` keep the checker's verdict. When a
+component has more than one assessment, the newest `assessed_at` that still
+applies to the identity is the one used, then the higher ID for a tie; the
+component view uses the same rule.
 `support` and `vulnx` come from the imported assessment. When an older
 verdict-only assessment has no `vulnx` member, `cves.error` is `not checked`;
 when it has no `support` member, `eol_date` is empty. The command does not
@@ -114,6 +117,17 @@ Every row keeps what a reader needs to check it:
 
 Unknown members on these objects are kept by a reader following the shared
 record rules, and the schema allows them.
+
+## Report output
+
+Every row is one JSON object on one line, in the order below the columns. The
+six values stay typed: `cves` is an object with a totals count and CVE objects,
+`support` is an object with the phase and its end dates, and `targets` is an
+array of objects with the asset ID, hostname and addresses. A renderer or
+redactor can therefore mask a target or a CVE by its member rather than parse
+a display string. Reading the same inventory twice produces the same lines;
+the tests in `internal/app/report_output_test.go` check both the hand-written
+fixture and the recorded assetcheck v2 assessment path.
 
 ## Problems and exit status
 

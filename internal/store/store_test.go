@@ -1,12 +1,17 @@
 package store
 
 import (
+	"bufio"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/astr4liteEx/assetlist/internal/model"
 )
@@ -111,14 +116,13 @@ func TestFixturesMatchADRCaseTable(t *testing.T) {
 	records = verification.Records()
 	c1 = verification.Get(model.KindComponent, "C-001")
 	p = model.Project(c1, records)
-	a := model.FindAssessment(c1.ID, records)
-	review := model.ReviewComponent(c1, p, records, records, a)
+	review := model.ReviewComponent(c1, p, records, records, records)
 	if !review.Todo || !slices.Contains(review.Reasons, model.TodoChanged) || review.Assessment != nil {
 		t.Errorf("verified component after a later sighting: %#v", review)
 	}
 	c2 = verification.Get(model.KindComponent, "C-002")
 	p = model.Project(c2, records)
-	review = model.ReviewComponent(c2, p, records, records, nil)
+	review = model.ReviewComponent(c2, p, records, records, records)
 	if !review.Todo || !slices.Contains(review.Reasons, model.TodoSeenAgain) {
 		t.Errorf("rejected component seen again: %#v", review)
 	}
@@ -135,7 +139,7 @@ func TestFixturesMatchADRCaseTable(t *testing.T) {
 	for _, c := range cases {
 		rec := verification.Get(model.KindComponent, c.id)
 		p := model.Project(rec, records)
-		review := model.ReviewComponent(rec, p, records, records, nil)
+		review := model.ReviewComponent(rec, p, records, records, records)
 		if review.Todo != c.todo {
 			t.Errorf("%s todo = %v, want %v: %#v", c.id, review.Todo, c.todo, review)
 		}
@@ -322,5 +326,213 @@ func TestSaveCreatesAPrivateFile(t *testing.T) {
 	}
 	if got := st.Mode().Perm(); got != 0o600 {
 		t.Errorf("mode = %#o, want 0600", got)
+	}
+}
+
+// TestSaveSerializesConcurrentWriters holds the first save inside the folder
+// lock and starts a second store loaded at the same revision. The second save
+// waits, then sees the first revision and refuses instead of overwriting it.
+func TestSaveSerializesConcurrentWriters(t *testing.T) {
+	path := copyFixture(t, "project.jsonl")
+	first, problems, err := Load(path)
+	if err != nil || len(problems) > 0 {
+		t.Fatalf("Load first = %v, %#v", err, problems)
+	}
+	second, problems, err := Load(path)
+	if err != nil || len(problems) > 0 {
+		t.Fatalf("Load second = %v, %#v", err, problems)
+	}
+	if err := first.Add(&model.Record{Kind: model.KindAsset, SchemaVersion: model.SchemaVersion, Hostname: "first.example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Add(&model.Record{Kind: model.KindAsset, SchemaVersion: model.SchemaVersion, Hostname: "second.example.test"}); err != nil {
+		t.Fatal(err)
+	}
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var pause sync.Once
+	saveHook = func() {
+		pause.Do(func() {
+			close(started)
+			<-release
+		})
+	}
+	defer func() { saveHook = nil }()
+
+	errs := make(chan error, 2)
+	go func() { errs <- first.Save() }()
+	<-started
+	go func() { errs <- second.Save() }()
+	// The second writer is now waiting on the folder lock. Let the first
+	// finish its check and rename.
+	time.Sleep(100 * time.Millisecond)
+	close(release)
+
+	var succeeded, changed int
+	for range 2 {
+		switch err := <-errs; {
+		case err == nil:
+			succeeded++
+		case errors.Is(err, ErrChanged):
+			changed++
+		default:
+			t.Fatalf("concurrent Save = %v", err)
+		}
+	}
+	if succeeded != 1 || changed != 1 {
+		t.Fatalf("concurrent saves: %d succeeded, %d changed; want one of each", succeeded, changed)
+	}
+}
+
+// TestSaveKillWindowKeepsTheOldFile kills a child process after it has written
+// and synced its replacement but before it re-reads and renames over the
+// target. The old file must still be complete and readable.
+func TestSaveKillWindowKeepsTheOldFile(t *testing.T) {
+	path := copyFixture(t, "project.jsonl")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestSaveKillWindowHelper$")
+	cmd.Env = append(os.Environ(), "ASSETLIST_TEST_KILL_WINDOW=1", "ASSETLIST_TEST_FILE="+path)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if cmd.ProcessState == nil {
+			_ = cmd.Process.Kill()
+			_, _ = cmd.Process.Wait()
+		}
+	}()
+	scanner := bufio.NewScanner(stdout)
+	ready := false
+	for scanner.Scan() {
+		if scanner.Text() == "ready" {
+			ready = true
+			break
+		}
+	}
+	if !ready {
+		_ = cmd.Process.Kill()
+		t.Fatalf("child did not reach the kill window: %v", scanner.Err())
+	}
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = cmd.Wait()
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Fatal("a kill between the temporary write and the rename changed the target file")
+	}
+}
+
+// TestSaveKillWindowHelper is the child side of TestSaveKillWindowKeepsTheOldFile.
+func TestSaveKillWindowHelper(t *testing.T) {
+	if os.Getenv("ASSETLIST_TEST_KILL_WINDOW") != "1" {
+		t.Skip("helper process only")
+	}
+	s, problems, err := Load(os.Getenv("ASSETLIST_TEST_FILE"))
+	if err != nil || len(problems) > 0 {
+		t.Fatalf("Load = %v, %#v", err, problems)
+	}
+	if err := s.Add(&model.Record{Kind: model.KindAsset, SchemaVersion: model.SchemaVersion, Hostname: "kill.example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	saveHook = func() {
+		os.Stdout.WriteString("ready\n")
+		_ = os.Stdout.Sync()
+		select {}
+	}
+	_ = s.Save()
+}
+
+// TestSaveRefusesARecordTheReaderCannotLoad enforces the same 16 MiB line
+// limit while writing that the shared reader enforces while loading.
+func TestSaveRefusesARecordTheReaderCannotLoad(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
+	s, _, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	huge := &model.Record{
+		Kind: model.KindAsset, SchemaVersion: model.SchemaVersion,
+		Hostname: "huge.example.test", Notes: strings.Repeat("x", MaxLine),
+	}
+	if err := s.Add(huge); err != nil {
+		t.Fatal(err)
+	}
+	err = s.Save()
+	if err == nil || !strings.Contains(err.Error(), "at most") {
+		t.Fatalf("Save = %v, want a line-limit refusal", err)
+	}
+	if _, statErr := os.Stat(path); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatal("a refused write created an inventory")
+	}
+}
+
+// TestNearLimitRecordRoundTrips saves a record close to the reader's limit and
+// loads it again, so the write and read limits cannot drift apart.
+func TestNearLimitRecordRoundTrips(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
+	s, _, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := strings.Repeat("x", MaxLine-1024)
+	rec := &model.Record{
+		Kind: model.KindAsset, SchemaVersion: model.SchemaVersion,
+		Hostname: "near.example.test", Notes: notes,
+	}
+	if err := s.Add(rec); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(); err != nil {
+		t.Fatalf("Save near the limit: %v", err)
+	}
+	loaded, problems, err := Load(path)
+	if err != nil || len(problems) > 0 {
+		t.Fatalf("Load near the limit = %v, %#v", err, problems)
+	}
+	got := loaded.Get(model.KindAsset, rec.ID)
+	if got == nil || got.Notes != notes {
+		t.Fatal("a record saved near the line limit did not round-trip")
+	}
+}
+
+// TestSaveReportsLockContentionAndWritesNothing waits on a lock this process
+// already holds and checks the command's error is the retryable contention
+// error, not a silent change.
+func TestSaveReportsLockContentionAndWritesNothing(t *testing.T) {
+	path := copyFixture(t, "project.jsonl")
+	s, problems, err := Load(path)
+	if err != nil || len(problems) > 0 {
+		t.Fatalf("Load = %v, %#v", err, problems)
+	}
+	if err := s.Add(&model.Record{Kind: model.KindAsset, SchemaVersion: model.SchemaVersion, Hostname: "locked.example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	if err := syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Flock(int(dir.Fd()), syscall.LOCK_UN)
+	old := lockWait
+	lockWait = 50 * time.Millisecond
+	defer func() { lockWait = old }()
+	if err := s.Save(); err == nil || !strings.Contains(err.Error(), "another command") {
+		t.Fatalf("Save under lock = %v, want a contention error", err)
 	}
 }

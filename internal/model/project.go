@@ -210,9 +210,15 @@ const (
 )
 
 // Review is the derived to-do state of one component. None of it is stored.
+// The typed flags are what a consumer groups and filters by; Reasons is the
+// same information written for a person, never a second source of truth.
 type Review struct {
 	Todo       bool       `json:"todo"`
 	Reasons    []string   `json:"reasons,omitzero"`
+	Unverified bool       `json:"unverified,omitzero"`
+	Changed    bool       `json:"changed,omitzero"`
+	SeenAgain  bool       `json:"seen_again,omitzero"`
+	Stale      bool       `json:"stale,omitzero"`
 	Conflicts  []Conflict `json:"conflicts,omitzero"`
 	NotSeen    bool       `json:"not_seen,omitzero"`
 	Assessment *Record    `json:"assessment,omitzero"`
@@ -221,12 +227,18 @@ type Review struct {
 // ReviewComponent derives whether a person still has to look at a component.
 // A state and its note never change on their own. A verified state goes back
 // on the list when the computed identity no longer matches the frozen one or
-// sources disagree; a rejected one when a later sighting appears. Assessment
-// is included only while it still applies.
-func ReviewComponent(c *Record, projection Projection, observations, scans []*Record, assessment *Record) Review {
-	r := Review{Conflicts: projection.Conflicts, NotSeen: NotSeen(c, observations, scans)}
-	if assessment != nil && Applies(assessment, projection.Identity) {
-		r.Assessment = assessment
+// sources disagree; a rejected one when a later sighting appears. The newest
+// applicable assessment is included; Stale says the newest assessment no
+// longer applies. A rejection is compared by date because observations keep
+// the scan date: a same-day rescan is not distinguished as later.
+func ReviewComponent(c *Record, projection Projection, observations, scans, assessments []*Record) Review {
+	r := Review{
+		Conflicts:  projection.Conflicts,
+		NotSeen:    NotSeen(c, observations, scans),
+		Assessment: FindAssessment(c.ID, projection.Identity, assessments),
+	}
+	if r.Assessment == nil && NewestAssessment(c.ID, assessments) != nil {
+		r.Stale = true
 	}
 	state := "unverified"
 	if c.Verification != nil {
@@ -234,10 +246,11 @@ func ReviewComponent(c *Record, projection Projection, observations, scans []*Re
 	}
 	switch state {
 	case "unverified":
-		r.Todo, r.Reasons = true, []string{TodoUnverified}
+		r.Todo, r.Unverified, r.Reasons = true, true, []string{TodoUnverified}
 	case "verified":
 		if c.Verification.Identity == nil || !c.Verification.Identity.Same(projection.Identity) {
 			r.Todo = true
+			r.Changed = true
 			r.Reasons = append(r.Reasons, TodoChanged)
 		}
 		if len(projection.Conflicts) > 0 {
@@ -249,6 +262,7 @@ func ReviewComponent(c *Record, projection Projection, observations, scans []*Re
 		for _, o := range observations {
 			if o.Kind == KindObservation && o.ComponentID == c.ID && o.Seen > decided {
 				r.Todo = true
+				r.SeenAgain = true
 				r.Reasons = append(r.Reasons, TodoSeenAgain)
 				break
 			}
@@ -320,14 +334,49 @@ func later(a, b *Record) bool {
 	return a.ID > b.ID
 }
 
-// FindAssessment returns the assessment for a component, if any.
-func FindAssessment(subjectID string, assessments []*Record) *Record {
+// NewestAssessment returns the newest assessment for a component, whether or
+// not its identity still applies. The order is assessed_at descending, then ID
+// descending, so file order never decides.
+func NewestAssessment(subjectID string, assessments []*Record) *Record {
+	var newest *Record
 	for _, a := range assessments {
-		if a.Kind == KindAssessment && a.SubjectID == subjectID {
-			return a
+		if a.Kind != KindAssessment || a.SubjectID != subjectID {
+			continue
+		}
+		if newest == nil || assessmentNewer(a, newest) {
+			newest = a
 		}
 	}
-	return nil
+	return newest
+}
+
+// FindAssessment returns the newest assessment whose identity still applies to
+// the component. Callers that also need to know whether older evidence exists
+// compare it with NewestAssessment.
+func FindAssessment(subjectID string, identity Identity, assessments []*Record) *Record {
+	var newest *Record
+	for _, a := range assessments {
+		if a.Kind != KindAssessment || a.SubjectID != subjectID || !Applies(a, identity) {
+			continue
+		}
+		if newest == nil || assessmentNewer(a, newest) {
+			newest = a
+		}
+	}
+	return newest
+}
+
+func assessmentNewer(a, b *Record) bool {
+	if a.AssessedAt != b.AssessedAt {
+		if a.AssessedAt == "" {
+			return false
+		}
+		if b.AssessedAt == "" {
+			return true
+		}
+		return a.AssessedAt > b.AssessedAt
+	}
+	return a.ID > b.ID
 }
 
 // Summary is the number of records by kind.

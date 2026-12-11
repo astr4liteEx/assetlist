@@ -1526,11 +1526,13 @@ func (a *App) submitForm() tea.Cmd {
 		}
 		source := f.source
 		a.form = nil
+		args := []string{"asset", "merge", source, "--into", target}
+		args = append(args, a.revisionArgs(source, target)...)
 		a.confirm = &confirmState{
 			title: "Merge " + source + " into " + target + "?",
 			text:  a.mergeConfirmation(source, target),
 			after: func() tea.Cmd {
-				return a.run("merged "+source+" into "+target, []string{"asset", "merge", source, "--into", target})
+				return a.run("merged "+source+" into "+target, args)
 			},
 		}
 		return nil
@@ -1549,6 +1551,7 @@ func (a *App) submitForm() tea.Cmd {
 			}
 		}
 		asset := values["HOSTNAME"]
+		args = append(args, a.revisionArgs(append([]string{source}, components...)...)...)
 		a.form = nil
 		a.confirm = &confirmState{
 			title: "Split from " + source + "?",
@@ -1608,6 +1611,29 @@ func (a *App) rebuild() {
 	a.buildReview()
 	a.buildInventory()
 	a.buildReport()
+}
+
+// revisionArgs names the records whose preview was confirmed. The command
+// refuses with exit 3 if any of them changed after the TUI read it.
+func (a *App) revisionArgs(ids ...string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		rev := ""
+		if asset := a.data.Asset(id); asset != nil {
+			rev = asset.Rev
+		} else if component := a.data.Component(id); component != nil {
+			rev = component.Rev
+		}
+		if rev != "" {
+			out = append(out, "--if-rev", id+"="+rev)
+		}
+	}
+	return out
 }
 
 func splitList(s string) []string {

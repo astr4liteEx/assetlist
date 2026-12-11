@@ -28,8 +28,14 @@ observations, and separates what a source saw from what a person decided.
 
 The inventory is one `assetlist.jsonl` file. It stays local client data and
 is never committed with fixtures. Every line is one record; unknown lines and
-unknown members are preserved. Writes replace the file atomically, and an
-existing revision is never overwritten after somebody else changed it.
+unknown members are preserved. Commands that write take the folder lock and
+replace the file atomically, so readers see the old file or the new one. Each
+write re-reads and hashes the target immediately before the rename; a command
+that sees a different revision writes nothing and exits 3. An editor that
+writes the file in place without the lock is outside that guarantee, because it
+can change the file between the final re-read and the rename. A record is
+limited to the shared reader's 16 MiB line, so the tool never writes a line it
+could not load again.
 
 Six kinds are stored:
 
@@ -128,7 +134,9 @@ An import never changes a verification or override. After a later scan:
 
 - a verified component whose computed identity differs from the verified
   identity goes back on the to-do list;
-- a rejected component that is seen again goes back on the to-do list;
+- a rejected component that is seen again goes back on the to-do list; a
+  sighting counts only when its date is after the rejection's date, because
+  observations keep the scan date and a same-day rescan is not distinguished;
 - the state and its note stay as recorded until a person decides again;
 - agreeing sightings do not disturb the verification.
 

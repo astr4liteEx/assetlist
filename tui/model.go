@@ -69,10 +69,15 @@ type Assessment struct {
 	Stale       bool     `json:"stale,omitempty"`
 }
 
-// Review is the derived to-do state the command printed.
+// Review is the derived to-do state the command printed. The typed flags are
+// the contract; Reasons is the same state written for a person.
 type Review struct {
 	Todo       bool        `json:"todo"`
 	Reasons    []string    `json:"reasons,omitempty"`
+	Unverified bool        `json:"unverified,omitempty"`
+	Changed    bool        `json:"changed,omitempty"`
+	SeenAgain  bool        `json:"seen_again,omitempty"`
+	Stale      bool        `json:"stale,omitempty"`
 	Conflicts  []Conflict  `json:"conflicts,omitempty"`
 	NotSeen    bool        `json:"not_seen,omitempty"`
 	Assessment *Assessment `json:"assessment,omitempty"`
@@ -167,15 +172,16 @@ func (a *Asset) Title() string {
 
 // Service is one `list --kind inventory-service` record.
 type Service struct {
-	Kind     string `json:"kind"`
-	ID       string `json:"id"`
-	AssetID  string `json:"asset_id,omitempty"`
-	Port     int    `json:"port,omitempty"`
-	Protocol string `json:"protocol,omitempty"`
-	Name     string `json:"name,omitempty"`
-	Product  string `json:"product,omitempty"`
-	Version  string `json:"version,omitempty"`
-	Notes    string `json:"notes,omitempty"`
+	Kind          string `json:"kind"`
+	SchemaVersion int    `json:"schema_version,omitempty"`
+	ID            string `json:"id"`
+	AssetID       string `json:"asset_id,omitempty"`
+	Port          int    `json:"port,omitempty"`
+	Protocol      string `json:"protocol,omitempty"`
+	Name          string `json:"name,omitempty"`
+	Product       string `json:"product,omitempty"`
+	Version       string `json:"version,omitempty"`
+	Notes         string `json:"notes,omitempty"`
 }
 
 // Title names a service in a list.
@@ -193,16 +199,17 @@ func (s *Service) Title() string {
 // Scan is one `list --kind inventory-scan` record. Its coverage and depth
 // say whether a later absence means anything.
 type Scan struct {
-	Kind     string `json:"kind"`
-	ID       string `json:"id"`
-	File     string `json:"file,omitempty"`
-	Scanner  string `json:"scanner,omitempty"`
-	Seen     string `json:"seen,omitempty"`
-	Started  string `json:"started,omitempty"`
-	Ended    string `json:"ended,omitempty"`
-	Hosts    int    `json:"hosts,omitempty"`
-	Coverage string `json:"coverage,omitempty"`
-	Depth    int    `json:"depth,omitempty"`
+	Kind          string `json:"kind"`
+	SchemaVersion int    `json:"schema_version,omitempty"`
+	ID            string `json:"id"`
+	File          string `json:"file,omitempty"`
+	Scanner       string `json:"scanner,omitempty"`
+	Seen          string `json:"seen,omitempty"`
+	Started       string `json:"started,omitempty"`
+	Ended         string `json:"ended,omitempty"`
+	Hosts         int    `json:"hosts,omitempty"`
+	Coverage      string `json:"coverage,omitempty"`
+	Depth         int    `json:"depth,omitempty"`
 }
 
 // Source says where a sighting came from.
@@ -224,15 +231,16 @@ type Claim struct {
 
 // Observation is one `list --kind inventory-observation` record.
 type Observation struct {
-	Kind        string    `json:"kind"`
-	ID          string    `json:"id"`
-	Source      *Source   `json:"source,omitempty"`
-	Seen        string    `json:"seen,omitempty"`
-	AssetID     string    `json:"asset_id,omitempty"`
-	ServiceID   string    `json:"service_id,omitempty"`
-	ComponentID string    `json:"component_id,omitempty"`
-	Identity    *Identity `json:"identity,omitempty"`
-	Claim       *Claim    `json:"claim,omitempty"`
+	Kind          string    `json:"kind"`
+	SchemaVersion int       `json:"schema_version,omitempty"`
+	ID            string    `json:"id"`
+	Source        *Source   `json:"source,omitempty"`
+	Seen          string    `json:"seen,omitempty"`
+	AssetID       string    `json:"asset_id,omitempty"`
+	ServiceID     string    `json:"service_id,omitempty"`
+	ComponentID   string    `json:"component_id,omitempty"`
+	Identity      *Identity `json:"identity,omitempty"`
+	Claim         *Claim    `json:"claim,omitempty"`
 }
 
 // Severity rank, in the terminal's documented order.

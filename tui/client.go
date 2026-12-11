@@ -160,7 +160,9 @@ func decodeLines(text string, into any) ([]string, error) {
 	return warnings, nil
 }
 
-// appendLine decodes one record into the slice pointer.
+// appendLine decodes one record into the slice pointer. Every kind the TUI
+// reads must carry the schema version it knows; a consumer must not decode a
+// newer shape as if it were this one.
 func appendLine(into any, raw []byte) error {
 	switch target := into.(type) {
 	case *[]*Component:
@@ -172,12 +174,15 @@ func appendLine(into any, raw []byte) error {
 		// component is related to. The TUI does not present that evidence;
 		// skip it rather than refusing the whole read.
 		if item.Kind == "observation" {
-			return nil
+			return checkRecordVersion(item.Kind, item.SchemaVersion)
 		}
 		if item.Kind != "inventory-component" {
 			return fmt.Errorf("%q is not an inventory-component", item.Kind)
 		}
-		if item.ViewVersion > 1 {
+		if err := checkRecordVersion(item.Kind, item.SchemaVersion); err != nil {
+			return err
+		}
+		if item.ViewVersion != 1 {
 			return fmt.Errorf("component get view version %d is not known to this version", item.ViewVersion)
 		}
 		*target = append(*target, &item)
@@ -189,6 +194,9 @@ func appendLine(into any, raw []byte) error {
 		if item.Kind != "inventory-asset" {
 			return fmt.Errorf("%q is not an inventory-asset", item.Kind)
 		}
+		if err := checkRecordVersion(item.Kind, item.SchemaVersion); err != nil {
+			return err
+		}
 		*target = append(*target, &item)
 	case *[]*Service:
 		var item Service
@@ -197,6 +205,9 @@ func appendLine(into any, raw []byte) error {
 		}
 		if item.Kind != "inventory-service" {
 			return fmt.Errorf("%q is not an inventory-service", item.Kind)
+		}
+		if err := checkRecordVersion(item.Kind, item.SchemaVersion); err != nil {
+			return err
 		}
 		*target = append(*target, &item)
 	case *[]*Observation:
@@ -207,6 +218,9 @@ func appendLine(into any, raw []byte) error {
 		if item.Kind != "inventory-observation" {
 			return fmt.Errorf("%q is not an inventory-observation", item.Kind)
 		}
+		if err := checkRecordVersion(item.Kind, item.SchemaVersion); err != nil {
+			return err
+		}
 		*target = append(*target, &item)
 	case *[]*Scan:
 		var item Scan
@@ -215,6 +229,9 @@ func appendLine(into any, raw []byte) error {
 		}
 		if item.Kind != "inventory-scan" {
 			return fmt.Errorf("%q is not an inventory-scan", item.Kind)
+		}
+		if err := checkRecordVersion(item.Kind, item.SchemaVersion); err != nil {
+			return err
 		}
 		*target = append(*target, &item)
 	case *[]*SummaryRow:
@@ -225,9 +242,24 @@ func appendLine(into any, raw []byte) error {
 		if item.Kind != "inventory-summary" {
 			return fmt.Errorf("%q is not an inventory-summary", item.Kind)
 		}
+		if err := checkRecordVersion(item.Kind, item.SchemaVersion); err != nil {
+			return err
+		}
 		*target = append(*target, &item)
 	default:
 		return fmt.Errorf("cannot decode into %T", into)
+	}
+	return nil
+}
+
+// checkRecordVersion applies the shared rule that an absent schema version is
+// 1 and any other version is refused. The TUI knows one stored shape.
+func checkRecordVersion(kind string, version int) error {
+	if version == 0 {
+		version = 1
+	}
+	if version != SchemaVersion {
+		return fmt.Errorf("%s schema version %d is not known to this version", kind, version)
 	}
 	return nil
 }

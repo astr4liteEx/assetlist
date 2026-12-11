@@ -323,3 +323,84 @@ func TestMergeAndSplitBadInputWritesNothing(t *testing.T) {
 		}
 	}
 }
+
+func staleRev(rev string) string {
+	if rev == "" {
+		return "0000000000000000"
+	}
+	if rev[0] == '0' {
+		return "1" + rev[1:]
+	}
+	return "0" + rev[1:]
+}
+
+// TestMergeAndSplitRequireTheReadRevision checks the multi-record guard the
+// TUI uses: a preview that saw an older source, target or component refuses
+// with exit 3 and leaves the file exactly as it was.
+func TestMergeAndSplitRequireTheReadRevision(t *testing.T) {
+	path := copyTestdata(t, "merge-split.jsonl")
+	source := show(t, path, "A-002")
+	target := show(t, path, "A-001")
+	component := show(t, path, "C-002")
+	if source.Rev == "" || target.Rev == "" || component.Rev == "" {
+		t.Fatal("fixture records have no revisions")
+	}
+
+	got := runInvoke(t, path, "asset", "merge", "A-002", "--into", "A-001",
+		"--if-rev", "A-002="+staleRev(source.Rev), "--if-rev", "A-001="+target.Rev)
+	if got.code != 3 || !strings.Contains(got.stderr, "A-002 changed since it was read") {
+		t.Fatalf("stale merge source = %d, %q; want exit 3", got.code, got.stderr)
+	}
+
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = runInvoke(t, path, "asset", "split", "A-002", "C-002",
+		"--hostname", "web03.example.test",
+		"--if-rev", "A-002="+source.Rev, "--if-rev", "C-002="+staleRev(component.Rev))
+	if got.code != 3 || !strings.Contains(got.stderr, "C-002 changed since it was read") {
+		t.Fatalf("stale split component = %d, %q; want exit 3", got.code, got.stderr)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("a stale revision changed the inventory")
+	}
+
+	got = runInvoke(t, path, "asset", "merge", "A-002", "--into", "A-001",
+		"--if-rev", "A-002="+source.Rev, "--if-rev", "A-001="+target.Rev)
+	if got.code != 0 {
+		t.Fatalf("merge with the read revisions = %d, %q", got.code, got.stderr)
+	}
+}
+
+func TestMergeAndSplitRevisionGuardUsage(t *testing.T) {
+	path := copyTestdata(t, "merge-split.jsonl")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"asset", "merge", "A-002", "--into", "A-001", "--if-rev", "broken"},
+		{"asset", "split", "A-002", "C-002", "--hostname", "web03.example.test", "--if-rev", "=1"},
+	} {
+		got := runInvoke(t, path, args...)
+		if got.code != 2 || !strings.Contains(got.stderr, "ID=REV") {
+			t.Errorf("%v = %d, %q; want a usage error", args, got.code, got.stderr)
+		}
+	}
+	got := runInvoke(t, path, "asset", "merge", "A-002", "--into", "A-001", "--if-rev", "A-999=123")
+	if got.code != 3 || !strings.Contains(got.stderr, "A-999 is not here any more") {
+		t.Fatalf("missing guarded record = %d, %q; want exit 3", got.code, got.stderr)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("a refused merge or split changed the inventory")
+	}
+}

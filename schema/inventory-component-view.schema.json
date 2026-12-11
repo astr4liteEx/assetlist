@@ -19,7 +19,11 @@
       "minLength": 1
     },
     "type": {
-      "enum": ["os", "hardware", "software"]
+      "enum": [
+        "os",
+        "hardware",
+        "software"
+      ]
     },
     "asset_id": {
       "type": "string",
@@ -27,7 +31,61 @@
     },
     "identity": {
       "type": "object",
-      "description": "The component's computed identity."
+      "description": "The component's computed identity and place.",
+      "properties": {
+        "asset_id": {
+          "type": "string"
+        },
+        "service_id": {
+          "type": "string"
+        },
+        "manufacturer": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "product": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "edition": {
+          "type": "string"
+        },
+        "build": {
+          "type": "string"
+        },
+        "cpe": {
+          "type": "string"
+        },
+        "product_id": {
+          "type": "string"
+        },
+        "release": {
+          "type": "string"
+        },
+        "backported": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "protocol": {
+          "enum": [
+            "tcp",
+            "udp",
+            ""
+          ]
+        }
+      },
+      "additionalProperties": true
     },
     "asset": {
       "type": "object",
@@ -47,15 +105,24 @@
         },
         "aliases": {
           "type": "array",
-          "items": {"type": "string", "minLength": 1}
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "ips": {
           "type": "array",
-          "items": {"type": "string", "minLength": 1}
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "macs": {
           "type": "array",
-          "items": {"type": "string", "minLength": 1}
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "site": {
           "type": "string",
@@ -66,14 +133,138 @@
           "minLength": 1
         }
       },
-      "required": ["id"],
+      "required": [
+        "id"
+      ],
       "additionalProperties": false
     },
     "review": {
       "type": "object",
-      "description": "The derived to-do state, conflicts and applying assessment."
+      "description": "The derived to-do state. The booleans are the grouping contract; reasons repeats them for a person.",
+      "properties": {
+        "todo": {
+          "type": "boolean"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "unverified": {
+          "type": "boolean"
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "seen_again": {
+          "type": "boolean"
+        },
+        "stale": {
+          "type": "boolean"
+        },
+        "not_seen": {
+          "type": "boolean"
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "member": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sightings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "observation_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "seen": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "observation_id",
+                    "seen",
+                    "value"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            },
+            "required": [
+              "member",
+              "sightings"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "assessment": {
+          "type": "object",
+          "description": "The newest assessment that still applies to the computed identity.",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "subject_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "assessed_at": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "outdated": {
+              "type": "string"
+            },
+            "unsupported": {
+              "type": "string"
+            },
+            "latest": {
+              "type": "string"
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "subject_id"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "todo"
+      ],
+      "additionalProperties": true
     }
   },
-  "required": ["kind", "schema_version", "view_version", "id", "type", "identity", "review"],
+  "required": [
+    "kind",
+    "schema_version",
+    "view_version",
+    "id",
+    "type",
+    "identity",
+    "review"
+  ],
   "additionalProperties": true
 }

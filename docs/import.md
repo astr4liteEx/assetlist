@@ -52,8 +52,10 @@ coverage and its depth. Scanner, name, date, coverage and depth identify it; the
 and end times are evidence, so the assets and results of one scan join even
 when their timestamps differ by a little.
 
-- `--seen YYYY-MM-DD` sets the date when the records carry no `observed_at`.
-  Import never uses today's date: that would fake the order of evidence.
+- `--seen YYYY-MM-DD` sets the scan's date explicitly. It is an override: when
+  the records also carry `observed_at`, `--seen` wins. Use it to join the
+  asset and result stages of one scan, never to infer today's date. Import
+  never uses today's date: that would fake the order of evidence.
 - `--coverage complete` (the default) or `--coverage filtered` says what the
   scan covered. A filtered scan never proves absence. Pass it honestly: only a
   later complete scan of equal or greater depth marks a component `not seen`.
@@ -163,8 +165,13 @@ records and does not echo them, so `import` does not create a scan for them.
 The whole input is read before the inventory is written. An unreadable line, an
 unsupported kind, a record that fails its shared schema, or an upstream
 `problem` at `error` level prints a problem record and leaves the file
-untouched; the command exits 1. Upstream `problem` records are copied through
-byte for byte. Warnings are passed on and the good records are imported.
+untouched; the command exits 1. A shared `host`, `component`, `service` or
+`observation` record is version 1, and a report `scope` row is version 3; a
+missing version is 1, and any other version is refused rather than decoded as
+the old shape. A write that cannot complete (a changed file, a lock timeout or
+a failed replacement) leaves the old file and exits 3. Upstream `problem`
+records are copied through byte for byte. Warnings are passed on and the good
+records are imported.
 
 After a successful save the command prints the scan and the assets, components
 and services it created or filled. Sightings are not printed; read them with
@@ -176,7 +183,7 @@ and services it created or filled. Sightings are not printed; read them with
 | --- | --- |
 | `--scan NAME` | The scan's file or name; defaults to the first input file, or `-` |
 | `--scanner NAME` | The scanner when the records leave it out; input may not name a different one |
-| `--seen DATE` | The date the scan saw things, when `observed_at` is absent |
+| `--seen DATE` | The scan's explicit date; overrides `observed_at` when both are present |
 | `--coverage complete\|filtered` | Whether the scan covered the whole scope, default `complete` |
 | `--depth N` | Scan thoroughness, default 1 |
 | `--site NAME` | The site new assets are at, and the only site they may match |

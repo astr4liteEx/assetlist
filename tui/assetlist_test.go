@@ -244,7 +244,7 @@ func TestInventoryActionsUseCommandsAndShowIdentities(t *testing.T) {
 		t.Fatal("yes did not return the merge command")
 	}
 	a.Update(cmd())
-	if key(runner.calls[0]) != "asset merge A-001 --into A-002" {
+	if key(runner.calls[0]) != "asset merge A-001 --into A-002 --if-rev A-001=aaaa000000000001 --if-rev A-002=aaaa000000000002" {
 		t.Errorf("merge command = %s", key(runner.calls[0]))
 	}
 
@@ -269,7 +269,7 @@ func TestInventoryActionsUseCommandsAndShowIdentities(t *testing.T) {
 		t.Fatal("yes did not return the split command")
 	}
 	a.Update(cmd())
-	want := "asset split A-001 C-002 C-003 --hostname web02.example.test --type server"
+	want := "asset split A-001 C-002 C-003 --hostname web02.example.test --type server --if-rev A-001=aaaa000000000001 --if-rev C-002=2222222222222222 --if-rev C-003=3333333333333333"
 	if key(runner.calls[0]) != want {
 		t.Errorf("split command = %s, want %s", key(runner.calls[0]), want)
 	}
@@ -315,10 +315,10 @@ func TestInventoryStatesAndNarrowLayout(t *testing.T) {
 	data.Components = append(data.Components, &Component{
 		ID: "C-900", Type: "software", AssetID: "A-001",
 		Identity: Identity{Product: "NoCoverage", Version: "1"},
-		Review:   Review{Todo: true, Reasons: []string{"unverified"}},
+		Review:   Review{Todo: true, Unverified: true, Reasons: []string{"unverified"}},
 	})
 	data.Components[1].Review.Conflicts = []Conflict{{Member: "version"}}
-	data.Components[2].Review.Assessment = &Assessment{Stale: true}
+	data.Components[2].Review.Stale = true
 	data.Index()
 	a, _ = newTestApp(t)
 	a.applyLoaded(loadedMsg{data: data})
