@@ -25,11 +25,25 @@ import (
 const (
 	// MaxFile bounds the file, which is held in memory whole.
 	MaxFile = 256 << 20
+	// MaxLine is the most one record may occupy. It matches the shared JSON
+	// Lines reader, so a file this package writes can be loaded again.
+	MaxLine = record.MaxLine
+)
+
+const (
 	// LockWait bounds the wait for another command's write.
 	LockWait = 10 * time.Second
 	// MissingRev is the revision of a file that does not exist.
 	MissingRev = "missing"
 )
+
+// lockWait is LockWait; tests shorten it to exercise contention.
+var lockWait = LockWait
+
+// saveHook runs after the replacement is written and synced but before the
+// target is read again. Tests use it to hold the final window open; it is nil
+// in a normal run.
+var saveHook func()
 
 // ErrChanged stops a write that would undo somebody else's.
 var ErrChanged = errors.New("the inventory changed since it was read; run the command again")
@@ -318,7 +332,8 @@ func (s *Store) checkReferences(rec *model.Record) error {
 }
 
 // Bytes is the file's contents: unchanged lines byte for byte, changed ones
-// encoded again.
+// encoded again. A record that would not fit the shared reader's line limit is
+// refused here, before it can be written into a file that cannot be loaded.
 func (s *Store) Bytes() ([]byte, error) {
 	var b bytes.Buffer
 	for _, e := range s.entries {
@@ -328,6 +343,12 @@ func (s *Store) Bytes() ([]byte, error) {
 			if line, err = model.Encode(e.rec); err != nil {
 				return nil, err
 			}
+		}
+		if len(line) > MaxLine {
+			if e.rec != nil {
+				return nil, fmt.Errorf("%s is %d bytes; a record may be at most %d", e.rec.ID, len(line), MaxLine)
+			}
+			return nil, fmt.Errorf("a record is %d bytes; a record may be at most %d", len(line), MaxLine)
 		}
 		b.Write(line)
 		b.WriteByte('\n')
@@ -340,7 +361,11 @@ func (s *Store) Bytes() ([]byte, error) {
 
 // Save writes the inventory in one step: a reader sees the old file or the
 // new one, never part of either, and a file somebody else changed since it
-// was read is left alone.
+// was read is left alone. Writers hold the folder lock, so two commands are
+// serialized. The target is read and hashed again immediately before the
+// rename; an editor that writes the file in place without taking that lock can
+// still change it between that check and the rename, so the guarantee covers
+// commands, not unlocked in-place editors.
 func (s *Store) Save() error {
 	data, err := s.Bytes()
 	if err != nil {
@@ -380,6 +405,9 @@ func (s *Store) Save() error {
 	if err != nil {
 		return err
 	}
+	if saveHook != nil {
+		saveHook()
+	}
 	// An editor does not take the lock, so look again at the last moment.
 	now := MissingRev
 	if current, err := readFile(path); err == nil {
@@ -400,7 +428,7 @@ func (s *Store) Save() error {
 // lock takes the folder's lock, which ends with the process and leaves no
 // file behind.
 func lock(dir *os.File) error {
-	deadline := time.Now().Add(LockWait)
+	deadline := time.Now().Add(lockWait)
 	for {
 		err := syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {

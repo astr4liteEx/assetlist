@@ -21,6 +21,7 @@ func assetMergeCommand() *cobra.Command {
 		"assetlist asset merge A-002 --into A-001", record.RoleSink)
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.Flags().String("into", "", "The asset to keep (required)")
+	addRevisionPairs(cmd)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		into := flag(cmd, "into")
 		if into == "" {
@@ -40,6 +41,9 @@ func assetMergeCommand() *cobra.Command {
 		}
 		if source.ID == target.ID {
 			return cli.Usagef("merge needs two different assets")
+		}
+		if err := checkRevisionPairs(cmd, s); err != nil {
+			return err
 		}
 
 		next := target.Clone()
@@ -150,6 +154,7 @@ func assetSplitCommand() *cobra.Command {
 		record.RoleSink)
 	cmd.Args = cobra.MinimumNArgs(2)
 	addAssetFlags(cmd)
+	addRevisionPairs(cmd)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		s, err := open(cmd)
 		if err != nil {
@@ -178,6 +183,9 @@ func assetSplitCommand() *cobra.Command {
 		slices.SortFunc(components, func(a, b *model.Record) int {
 			return strings.Compare(a.ID, b.ID)
 		})
+		if err := checkRevisionPairs(cmd, s); err != nil {
+			return err
+		}
 
 		next := assetFromFlags(cmd)
 		next.ID = s.IDs().Next(model.KindAsset)

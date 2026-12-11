@@ -121,7 +121,7 @@ func importCommand() *cobra.Command {
 		"scanparse assets scan.nessus | assetlist import --scan scan.nessus", ckrecord.RoleSink)
 	cmd.Flags().String("scan", "", "The scan's file or name; defaults to the input file")
 	cmd.Flags().String("scanner", "", "The scanner's name when the records leave it out")
-	cmd.Flags().String("seen", "", "The date the scan saw things (YYYY-MM-DD); defaults to the records' observed_at")
+	cmd.Flags().String("seen", "", "The date the scan saw things (YYYY-MM-DD); overrides the records' observed_at")
 	cmd.Flags().String("coverage", "complete", "What the scan covered: complete or filtered")
 	cmd.Flags().Int("depth", 1, "The scan's depth; a later scan must be at least this deep to prove absence")
 	cmd.Flags().String("site", "", "The site new assets are at, and the only site they may match")
@@ -167,7 +167,7 @@ func runImport(cmd *cobra.Command, args []string) error {
 		if errors.Is(err, store.ErrChanged) {
 			rule = "rev"
 		}
-		return report(cmd, s.Path, 0, rule, "%v", err)
+		return reportUnavailable(cmd, s.Path, 0, rule, "%v", err)
 	}
 	return plan.print(cmd)
 }
@@ -353,7 +353,27 @@ func readImportStream(cmd *cobra.Command, path string, r io.Reader, out *readImp
 	return nil
 }
 
+// checkVersion enforces the shared rule: an absent schema_version is 1, and a
+// version this importer does not know is refused rather than decoded as the
+// old shape with its new members silently dropped.
+func checkVersion(kind string, version, known int) string {
+	if version == 0 {
+		version = 1
+	}
+	if version != known {
+		return fmt.Sprintf("%s schema version %d is not known to this version", kind, version)
+	}
+	return ""
+}
+
+func checkSharedVersion(kind string, version int) string {
+	return checkVersion(kind, version, 1)
+}
+
 func checkHost(h *ckrecord.Host) string {
+	if msg := checkSharedVersion(ckrecord.KindHost, h.SchemaVersion); msg != "" {
+		return msg
+	}
 	if h.Hostname == "" && len(h.IPs) == 0 && len(h.MACs) == 0 {
 		return "host has no hostname, IP address or MAC address"
 	}
@@ -377,6 +397,9 @@ func checkHost(h *ckrecord.Host) string {
 }
 
 func checkComponent(c *ckrecord.Component) string {
+	if msg := checkSharedVersion(ckrecord.KindComponent, c.SchemaVersion); msg != "" {
+		return msg
+	}
 	if !slices.Contains([]string{"os", "hardware", "software"}, string(c.Type)) {
 		return fmt.Sprintf("component type %q is not os, hardware or software", c.Type)
 	}
@@ -402,6 +425,9 @@ func checkComponent(c *ckrecord.Component) string {
 }
 
 func checkService(s *ckrecord.Service) string {
+	if msg := checkSharedVersion(ckrecord.KindService, s.SchemaVersion); msg != "" {
+		return msg
+	}
 	if s.Port < 1 || s.Port > 65535 {
 		return fmt.Sprintf("port %d is not a port", s.Port)
 	}
@@ -421,6 +447,9 @@ func checkService(s *ckrecord.Service) string {
 }
 
 func checkObservation(o *ckrecord.Observation) string {
+	if msg := checkSharedVersion(ckrecord.KindObservation, o.SchemaVersion); msg != "" {
+		return msg
+	}
 	if o.Scanner != "" && !scannerName(o.Scanner) {
 		return fmt.Sprintf("scanner %q is not a scanner name", o.Scanner)
 	}
@@ -449,6 +478,9 @@ func checkObservation(o *ckrecord.Observation) string {
 }
 
 func checkScope(s *scopeRow) string {
+	if msg := checkVersion("scope", s.SchemaVersion, 3); msg != "" {
+		return msg
+	}
 	if s.Host == "" {
 		return "scope row has no host"
 	}

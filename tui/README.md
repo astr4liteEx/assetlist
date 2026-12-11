@@ -9,8 +9,12 @@ It reads only through the inventory's public commands (`component get`,
 running its commands (`component verify|reject|add|set`, `asset add|set|merge|split`).
 A change
 names the record revision it read with `--if-rev`, so a record edited in
-another terminal is not decided by mistake. It never opens the inventory
-file.
+another terminal is not decided by mistake; merge and split guard the source,
+target and selected component revisions with repeatable `ID=REV` pairs. A
+stale guard leaves the inventory untouched and the command exits 3. The TUI
+reads the versioned `component get` view (`view_version: 1`) and refuses a
+missing or unknown view version or record schema version. It never opens the
+inventory file.
 
 ## Build and run
 

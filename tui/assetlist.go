@@ -90,7 +90,7 @@ func (a *App) inventoryCounts() inventoryCounts {
 		if len(c.Review.Conflicts) > 0 {
 			counts.conflicts++
 		}
-		if c.Review.Assessment != nil && c.Review.Assessment.Stale {
+		if c.Review.Stale {
 			counts.stale++
 		}
 		if c.Review.NotSeen {
@@ -440,7 +440,7 @@ func (a *App) componentRow(c *Component) inventoryRow {
 	if len(observations) == 0 {
 		state += " ∅"
 	}
-	if c.Review.Assessment != nil && c.Review.Assessment.Stale {
+	if c.Review.Stale {
 		state += " ~"
 	}
 	row := inventoryRow{
@@ -450,7 +450,7 @@ func (a *App) componentRow(c *Component) inventoryRow {
 		host: host, place: a.data.ComponentPlace(c),
 		seen: shortDate(lastSeen), sources: observationSources(observations),
 		conflict: len(c.Review.Conflicts) > 0,
-		stale:    c.Review.Assessment != nil && c.Review.Assessment.Stale,
+		stale:    c.Review.Stale,
 		notSeen:  c.Review.NotSeen,
 		hasCVE:   observationsHaveCVE(observations),
 		coverage: coverageWord(len(observations)),
@@ -843,7 +843,7 @@ func (a *App) assetInspectorLines(asset *Asset) []string {
 		if len(c.Review.Conflicts) > 0 {
 			conflicts++
 		}
-		if c.Review.Assessment != nil && c.Review.Assessment.Stale {
+		if c.Review.Stale {
 			stale++
 		}
 		if c.Review.NotSeen {

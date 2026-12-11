@@ -1126,3 +1126,69 @@ func TestImportCleanAssessmentWithReasons(t *testing.T) {
 		t.Fatalf("clean assessment = %#v", stored)
 	}
 }
+
+// TestImportRefusesUnknownSharedVersions checks the inbound contract: a host,
+// component, service, observation or scope row from a newer schema is one
+// problem and no write, never a v1 decode that drops the new members.
+func TestImportRefusesUnknownSharedVersions(t *testing.T) {
+	cases := []struct {
+		name string
+		line string
+		args []string
+	}{
+		{
+			"host",
+			`{"kind":"host","schema_version":2,"hostname":"web01.example.test","scanner":"nessus","observed_at":"2026-01-01"}`,
+			[]string{"--scan", "scan-newer"},
+		},
+		{
+			"component",
+			`{"kind":"component","schema_version":2,"type":"software","hostname":"web01.example.test","product":"nginx","scanner":"nessus","observed_at":"2026-01-01"}`,
+			[]string{"--scan", "scan-newer"},
+		},
+		{
+			"service",
+			`{"kind":"service","schema_version":2,"hostname":"web01.example.test","port":443,"protocol":"tcp","scanner":"nessus","observed_at":"2026-01-01"}`,
+			[]string{"--scan", "scan-newer"},
+		},
+		{
+			"observation",
+			`{"kind":"observation","schema_version":2,"scanner":"nessus","check_id":"1","title":"a claim","target":{"host":"web01.example.test"},"observed_at":"2026-01-01"}`,
+			[]string{"--scan", "scan-newer"},
+		},
+		{
+			"scope",
+			`{"kind":"scope","schema_version":2,"id":"S-001","host":"web01.example.test"}`,
+			nil,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			inventory := newInventory(t)
+			before, err := os.ReadFile(inventory)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(t.TempDir(), "input.jsonl")
+			if err := os.WriteFile(path, []byte(c.line+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			args := append([]string{"import"}, c.args...)
+			args = append(args, path)
+			got := runInvoke(t, inventory, args...)
+			if got.code != 1 || !strings.Contains(got.stderr, "schema version 2 is not known") {
+				t.Fatalf("import = %d, %q; want one unknown-version problem", got.code, got.stderr)
+			}
+			if problems := records(t, got.stdout); len(problems) != 1 || problems[0].Kind != "problem" {
+				t.Fatalf("output = %#v, want one problem record", problems)
+			}
+			after, err := os.ReadFile(inventory)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(before) != string(after) {
+				t.Fatal("a refused version changed the inventory")
+			}
+		})
+	}
+}

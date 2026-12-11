@@ -163,7 +163,7 @@ func TestDefaultsComeFromTheEnvironment(t *testing.T) {
 }
 
 func TestComponentGetSkipsSharedObservationEvidence(t *testing.T) {
-	text := `{"kind":"inventory-component","schema_version":1,"id":"C-001","type":"software","asset_id":"A-001","identity":{"product":"nginx","version":"1.24"}}` + "\n" +
+	text := `{"kind":"inventory-component","schema_version":1,"view_version":1,"id":"C-001","type":"software","asset_id":"A-001","identity":{"product":"nginx","version":"1.24"}}` + "\n" +
 		`{"kind":"observation","schema_version":1,"scanner":"nessus","check_id":"100003","title":"a claim","target":{"host":"web01.example.test"},"component_id":"C-001"}` + "\n"
 	var components []*Component
 	warnings, err := decodeLines(text, &components)
@@ -181,5 +181,45 @@ func TestComponentGetRefusesAnUnknownViewVersion(t *testing.T) {
 	_, err := decodeLines(text, &components)
 	if err == nil || !strings.Contains(err.Error(), "view version 2") {
 		t.Fatalf("err = %v, want an unknown view version", err)
+	}
+}
+
+func TestComponentGetRefusesAMissingViewVersion(t *testing.T) {
+	text := `{"kind":"inventory-component","schema_version":1,"id":"C-001","type":"software","asset_id":"A-001","identity":{"product":"nginx","version":"1.24"}}` + "\n"
+	var components []*Component
+	_, err := decodeLines(text, &components)
+	if err == nil || !strings.Contains(err.Error(), "view version 0") {
+		t.Fatalf("err = %v, want a missing view version refusal", err)
+	}
+}
+
+func TestComponentGetRefusesAnUnknownRecordVersion(t *testing.T) {
+	text := `{"kind":"inventory-component","schema_version":2,"view_version":1,"id":"C-001","type":"software","asset_id":"A-001","identity":{"product":"nginx","version":"1.24"}}` + "\n"
+	var components []*Component
+	_, err := decodeLines(text, &components)
+	if err == nil || !strings.Contains(err.Error(), "schema version 2") {
+		t.Fatalf("err = %v, want an unknown record version refusal", err)
+	}
+}
+
+func TestReadsRefuseAnUnknownSchemaVersionForEveryKind(t *testing.T) {
+	cases := []struct {
+		name string
+		into any
+		line string
+	}{
+		{"asset", &[]*Asset{}, `{"kind":"inventory-asset","schema_version":2,"id":"A-001","hostname":"web01.example.test"}`},
+		{"service", &[]*Service{}, `{"kind":"inventory-service","schema_version":2,"id":"SVC-001","asset_id":"A-001","port":443,"protocol":"tcp"}`},
+		{"observation", &[]*Observation{}, `{"kind":"inventory-observation","schema_version":2,"id":"O-001","seen":"2026-01-01"}`},
+		{"scan", &[]*Scan{}, `{"kind":"inventory-scan","schema_version":2,"id":"SC-001","seen":"2026-01-01"}`},
+		{"summary", &[]*SummaryRow{}, `{"kind":"inventory-summary","schema_version":2,"id":"SUM-aaaaaaaaaaaaaaaa"}`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := decodeLines(c.line+"\n", c.into)
+			if err == nil || !strings.Contains(err.Error(), "schema version 2") {
+				t.Fatalf("err = %v, want a schema version refusal", err)
+			}
+		})
 	}
 }

@@ -61,7 +61,7 @@ func TestReviewFilterSearchAndSort(t *testing.T) {
 	data.Components = append(data.Components, &Component{
 		ID: "C-910", Type: "software", Identity: Identity{Product: "Older"},
 		Verification: &Verification{State: "unverified", At: "2026-12-04T09:00:00Z"},
-		Review:       Review{Todo: true, Reasons: []string{"unverified"}},
+		Review:       Review{Todo: true, Unverified: true, Reasons: []string{"unverified"}},
 	})
 	data.Index()
 	a.applyLoaded(loadedMsg{data: data})
@@ -244,8 +244,7 @@ func TestReviewStatesAndGroups(t *testing.T) {
 		&Component{ID: "C-900", Type: "software", Identity: Identity{Product: "Stale"},
 			Verification: &Verification{State: "verified", At: "2026-12-01T09:00:00Z"},
 			Review: Review{
-				Todo: true, Reasons: []string{"stale assessment"},
-				Assessment: &Assessment{Stale: true},
+				Todo: true, Reasons: []string{"stale assessment"}, Stale: true,
 			}},
 		&Component{ID: "C-901", Type: "software", Identity: Identity{Product: "Gone"},
 			Verification: &Verification{State: "verified", At: "2026-12-01T09:00:00Z"},

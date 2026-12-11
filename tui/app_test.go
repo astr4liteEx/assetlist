@@ -546,7 +546,7 @@ func TestMergeAndSplitAskFirst(t *testing.T) {
 		t.Fatal("yes did not return the merge command")
 	}
 	a.Update(cmd())
-	want := "asset merge A-001 --into A-002"
+	want := "asset merge A-001 --into A-002 --if-rev A-001=aaaa000000000001 --if-rev A-002=aaaa000000000002"
 	if key(runner.calls[0]) != want {
 		t.Errorf("merge = %q, want %q", key(runner.calls[0]), want)
 	}
@@ -572,7 +572,7 @@ func TestMergeAndSplitAskFirst(t *testing.T) {
 		t.Fatal("yes did not return the split command")
 	}
 	a.Update(cmd())
-	want = "asset split A-001 C-002 C-003 --hostname web02.example.test --ip 192.0.2.12 --type server"
+	want = "asset split A-001 C-002 C-003 --hostname web02.example.test --ip 192.0.2.12 --type server --if-rev A-001=aaaa000000000001 --if-rev C-002=2222222222222222 --if-rev C-003=3333333333333333"
 	if key(runner.calls[0]) != want {
 		t.Errorf("split = %q, want %q", key(runner.calls[0]), want)
 	}
@@ -627,7 +627,7 @@ func TestEmptyAndLargeLists(t *testing.T) {
 		data.Components = append(data.Components, &Component{
 			ID: id, Type: "software",
 			Identity: Identity{Product: "Product", Version: fmt.Sprint(i + 1)},
-			Review:   Review{Todo: true, Reasons: []string{"unverified"}},
+			Review:   Review{Todo: true, Unverified: true, Reasons: []string{"unverified"}},
 		})
 	}
 	data.Index()

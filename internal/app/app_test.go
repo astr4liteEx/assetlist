@@ -4,10 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/astr4liteEx/chainkit/cli"
+
+	"github.com/astr4liteEx/assetlist/internal/model"
+	"github.com/astr4liteEx/assetlist/internal/store"
 )
 
 type result struct {
@@ -46,6 +52,10 @@ type verification struct {
 type review struct {
 	Todo       bool            `json:"todo"`
 	Reasons    []string        `json:"reasons"`
+	Unverified bool            `json:"unverified"`
+	Changed    bool            `json:"changed"`
+	SeenAgain  bool            `json:"seen_again"`
+	Stale      bool            `json:"stale"`
 	NotSeen    bool            `json:"not_seen"`
 	Assessment json.RawMessage `json:"assessment"`
 	Conflicts  []struct {
@@ -456,8 +466,8 @@ func TestIfRevRefusesStaleChanges(t *testing.T) {
 	}
 
 	got = runInvoke(t, path, "component", "verify", "C-001", "--if-rev", stale, "--note", "checked")
-	if got.code != 1 || !strings.Contains(got.stderr, "changed since it was read") {
-		t.Fatalf("stale verify = %d, %q; want exit 1 and changed since it was read", got.code, got.stderr)
+	if got.code != 3 || !strings.Contains(got.stderr, "changed since it was read") {
+		t.Fatalf("stale verify = %d, %q; want exit 3 and changed since it was read", got.code, got.stderr)
 	}
 	got = runInvoke(t, path, "component", "get", "C-001")
 	if rec := records(t, got.stdout)[0]; rec.Verification == nil || rec.Verification.State != "unverified" {
@@ -475,8 +485,8 @@ func TestIfRevRefusesStaleChanges(t *testing.T) {
 	}
 
 	got = runInvoke(t, path, "component", "set", "C-001", "version", "1.1", "--if-rev", stale)
-	if got.code != 1 || !strings.Contains(got.stderr, "changed since it was read") {
-		t.Fatalf("stale set = %d, %q; want exit 1", got.code, got.stderr)
+	if got.code != 3 || !strings.Contains(got.stderr, "changed since it was read") {
+		t.Fatalf("stale set = %d, %q; want exit 3", got.code, got.stderr)
 	}
 	got = runInvoke(t, path, "component", "set", "C-001", "version", "1.1", "--if-rev", rec.Rev)
 	if got.code != 0 {
@@ -485,6 +495,94 @@ func TestIfRevRefusesStaleChanges(t *testing.T) {
 	got = runInvoke(t, path, "component", "reject", "C-001", "C-002", "--if-rev", rev, "--note", "checked")
 	if got.code != 2 || !strings.Contains(got.stderr, "one component at a time") {
 		t.Fatalf("verify several with --if-rev = %d, %q; want exit 2", got.code, got.stderr)
+	}
+}
+
+// TestWriteFailuresUseTheUnavailableExit checks the command's own outcome
+// rule: a target that changed after the load, or a write that cannot complete,
+// exits 3 and writes nothing.
+func TestWriteFailuresUseTheUnavailableExit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
+	mustRun(t, path, "init")
+	mustRun(t, path, "asset", "add", "--hostname", "web01.example.test")
+	s, problems, err := store.Load(path)
+	if err != nil || len(problems) > 0 {
+		t.Fatalf("Load = %v, %#v", err, problems)
+	}
+	if err := s.Add(&model.Record{Kind: model.KindAsset, SchemaVersion: model.SchemaVersion, Hostname: "db01.example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"kind":"inventory-asset","schema_version":1,"id":"A-002","hostname":"other.example.test"}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := command("test", "", "")
+	var stdout, stderr bytes.Buffer
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	err = finish(cmd, s, s.Records()...)
+	var exit *cli.ExitError
+	if !errors.As(err, &exit) || exit.Code != cli.ExitUnavailable {
+		t.Fatalf("finish on a changed file = %v, want exit 3", err)
+	}
+	if !strings.Contains(stdout.String(), `"rule":"rev"`) {
+		t.Errorf("problem record = %s, want the rev rule", stdout.String())
+	}
+
+	missingDir := filepath.Join(t.TempDir(), "missing")
+	broken := &store.Store{Path: missingDir}
+	err = finish(cmd, broken)
+	if !errors.As(err, &exit) || exit.Code != cli.ExitUnavailable {
+		t.Fatalf("finish on an unusable target = %v, want exit 3", err)
+	}
+}
+
+// TestComponentViewCarriesTypedReviewFlags pins the component view's review
+// contract: the booleans a consumer groups by travel with the words a person
+// reads, and the newest applicable assessment is the one attached.
+func TestComponentViewCarriesTypedReviewFlags(t *testing.T) {
+	path := copyTestdata(t, "verification.jsonl")
+	changed := show(t, path, "C-001")
+	if changed.ViewVersion != ComponentViewVersion || changed.Review == nil ||
+		!changed.Review.Todo || !changed.Review.Changed || !changed.Review.Stale {
+		t.Fatalf("changed verified component review = %#v", changed.Review)
+	}
+	seenAgain := show(t, path, "C-002")
+	if seenAgain.Review == nil || !seenAgain.Review.SeenAgain || seenAgain.Review.Unverified {
+		t.Fatalf("rejected component seen again review = %#v", seenAgain.Review)
+	}
+	unverified := show(t, path, "C-003")
+	if unverified.Review == nil || !unverified.Review.Unverified || !unverified.Review.Todo {
+		t.Fatalf("unverified component review = %#v", unverified.Review)
+	}
+}
+
+func TestComponentViewUsesTheNewestApplicableAssessment(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "assetlist.jsonl")
+	data := strings.Join([]string{
+		`{"kind":"inventory-asset","schema_version":1,"id":"A-001","hostname":"web01.example.test"}`,
+		`{"kind":"inventory-component","schema_version":1,"id":"C-001","type":"software","asset_id":"A-001","verification":{"state":"verified","at":"2026-01-02","note":"checked","identity":{"asset_id":"A-001","product":"nginx","version":"1.0"}}}`,
+		`{"kind":"inventory-observation","schema_version":1,"id":"O-001","source":{"type":"nessus"},"seen":"2026-01-01","asset_id":"A-001","component_id":"C-001","identity":{"product":"nginx","version":"1.0"}}`,
+		// File order is deliberately newest first: the command still picks
+		// the newest by assessed_at, not the first line.
+		`{"kind":"inventory-assessment","schema_version":1,"id":"AS-002","subject_id":"C-001","assessed":{"asset_id":"A-001","product":"nginx","version":"1.0"},"action":"upgrade","assessed_at":"2026-03-01T10:00:00Z"}`,
+		`{"kind":"inventory-assessment","schema_version":1,"id":"AS-001","subject_id":"C-001","assessed":{"asset_id":"A-001","product":"nginx","version":"1.0"},"action":"update","assessed_at":"2026-01-01T10:00:00Z"}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := show(t, path, "C-001")
+	if got.Review == nil || len(got.Review.Assessment) == 0 {
+		t.Fatalf("no assessment attached: %#v", got.Review)
+	}
+	var a struct {
+		ID     string `json:"id"`
+		Action string `json:"action"`
+	}
+	if err := json.Unmarshal(got.Review.Assessment, &a); err != nil {
+		t.Fatal(err)
+	}
+	if a.ID != "AS-002" || a.Action != "upgrade" {
+		t.Fatalf("attached assessment = %#v, want the newest", a)
 	}
 }
 
@@ -591,4 +689,57 @@ func mustRun(t *testing.T, path string, args ...string) result {
 		t.Fatalf("%v = %d, %q", args, got.code, got.stderr)
 	}
 	return got
+}
+
+// TestComponentViewMatchesPublishedSchema keeps the emitted view and the
+// published schema in step: every required member is present, view_version is
+// 1, and the review flags are booleans a consumer can group by.
+func TestComponentViewMatchesPublishedSchema(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "schema", "inventory-component-view.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Required []string `json:"required"`
+	}
+	if err := json.Unmarshal(data, &schema); err != nil {
+		t.Fatal(err)
+	}
+	got := runInvoke(t, copyTestdata(t, "verification.jsonl"), "component", "get")
+	if got.code != 0 {
+		t.Fatalf("component get = %d, %q", got.code, got.stderr)
+	}
+	seen := 0
+	for _, line := range strings.Split(strings.TrimSpace(got.stdout), "\n") {
+		var object map[string]any
+		if err := json.Unmarshal([]byte(line), &object); err != nil {
+			t.Fatal(err)
+		}
+		if object["kind"] != "inventory-component" {
+			continue
+		}
+		seen++
+		for _, member := range schema.Required {
+			if _, ok := object[member]; !ok {
+				t.Errorf("view lacks required member %q: %s", member, line)
+			}
+		}
+		if object["view_version"] != float64(ComponentViewVersion) {
+			t.Errorf("view_version = %v", object["view_version"])
+		}
+		review, ok := object["review"].(map[string]any)
+		if !ok {
+			t.Fatalf("review is not an object: %s", line)
+		}
+		for _, field := range []string{"todo", "unverified", "changed", "seen_again", "stale", "not_seen"} {
+			if value, ok := review[field]; ok {
+				if _, boolValue := value.(bool); !boolValue {
+					t.Errorf("review.%s = %T, want a boolean", field, value)
+				}
+			}
+		}
+	}
+	if seen != 5 {
+		t.Fatalf("checked %d component views, want 5", seen)
+	}
 }
