@@ -4,6 +4,8 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -482,7 +484,7 @@ func componentCommand() *cobra.Command {
 			if todo && !reviewOf(s, c).Todo {
 				continue
 			}
-			if err := printComponent(cmd, s, c); err != nil {
+			if err := printComponentWithEvidence(cmd, s, c); err != nil {
 				return err
 			}
 		}
@@ -581,10 +583,41 @@ func identityFromFlags(cmd *cobra.Command) model.Identity {
 	return i
 }
 
+// assetView is the asset context a component belongs to. It lets a consumer
+// relate a component and its scanner claims without guessing by product name.
+type assetView struct {
+	ID        string   `json:"id"`
+	ServiceID string   `json:"service_id,omitzero"`
+	Hostname  string   `json:"hostname,omitzero"`
+	Aliases   []string `json:"aliases,omitzero"`
+	IPs       []string `json:"ips,omitzero"`
+	MACs      []string `json:"macs,omitzero"`
+	Site      string   `json:"site,omitzero"`
+	Type      string   `json:"type,omitzero"`
+}
+
+// serviceView is the service place a component was found at, when it has one.
+type serviceView struct {
+	ID       string `json:"id"`
+	Port     int    `json:"port"`
+	Protocol string `json:"protocol,omitzero"`
+	Name     string `json:"name,omitzero"`
+	Product  string `json:"product,omitzero"`
+	Version  string `json:"version,omitzero"`
+}
+
+// ComponentViewVersion is the version of the derived `component get` view.
+// The stored component keeps its own schema_version; this names the asset
+// context, related observations and review facts added around it.
+const ComponentViewVersion = 1
+
 type componentOutput struct {
 	*model.Record
-	Identity model.Identity `json:"identity"`
-	Review   model.Review   `json:"review"`
+	ViewVersion int            `json:"view_version"`
+	Identity    model.Identity `json:"identity"`
+	Asset       *assetView     `json:"asset,omitzero"`
+	Service     *serviceView   `json:"service,omitzero"`
+	Review      model.Review   `json:"review"`
 }
 
 // reviewOf derives a component's to-do state from the store as it is now.
@@ -593,20 +626,158 @@ func reviewOf(s *store.Store, c *model.Record) model.Review {
 	return model.ReviewComponent(c, model.Project(c, records), records, records, model.FindAssessment(c.ID, records))
 }
 
+// assetOf is the asset context a component read carries. The service ID is
+// part of the component's place, so it travels with the asset context.
+func assetOf(s *store.Store, c *model.Record) *assetView {
+	asset := s.Get(model.KindAsset, c.AssetID)
+	if asset == nil {
+		if c.AssetID == "" {
+			return nil
+		}
+		return &assetView{ID: c.AssetID, ServiceID: c.ServiceID}
+	}
+	return &assetView{
+		ID: asset.ID, ServiceID: c.ServiceID,
+		Hostname: asset.Hostname, Aliases: slices.Clone(asset.Aliases),
+		IPs: slices.Clone(asset.IPs), MACs: slices.Clone(asset.MACs),
+		Site: asset.Site, Type: asset.Type,
+	}
+}
+
 func printComponent(cmd *cobra.Command, s *store.Store, c *model.Record) error {
 	records := s.Records()
 	projection := model.Project(c, records)
 	assessment := model.FindAssessment(c.ID, records)
 	view := componentOutput{
-		Record:   c.Stored(),
-		Identity: projection.Identity,
-		Review:   model.ReviewComponent(c, projection, records, records, assessment),
+		Record:      c.Stored(),
+		ViewVersion: ComponentViewVersion,
+		Identity:    projection.Identity,
+		Asset:       assetOf(s, c),
+		Review:      model.ReviewComponent(c, projection, records, records, assessment),
+	}
+	if c.ServiceID != "" {
+		if service := s.Get(model.KindService, c.ServiceID); service != nil {
+			view.Service = &serviceView{
+				ID: service.ID, Port: service.Port, Protocol: service.Protocol,
+				Name: service.Name, Product: service.Product, Version: service.Version,
+			}
+		}
 	}
 	view.Rev = revision(c)
 	if err := record.Emit(cmd.OutOrStdout(), view); err != nil {
 		return cli.Exit(cli.ExitProblems, err)
 	}
 	return nil
+}
+
+// printComponentWithEvidence is `component get`: it prints the component view
+// and then the shared observation records the inventory relates to it, so
+// assetcheck receives the relation and the scanner claims together.
+func printComponentWithEvidence(cmd *cobra.Command, s *store.Store, c *model.Record) error {
+	if err := printComponent(cmd, s, c); err != nil {
+		return err
+	}
+	projection := model.Project(c, s.Records())
+	for _, o := range s.Records() {
+		if o.Kind != model.KindObservation || o.ComponentID != c.ID {
+			continue
+		}
+		if err := record.Emit(cmd.OutOrStdout(), sharedObservation(s, c, projection, o)); err != nil {
+			return cli.Exit(cli.ExitProblems, err)
+		}
+	}
+	return nil
+}
+
+// sharedObservation turns one stored sighting into the shared observation
+// shape. The product is the component's projected identity, because the stock
+// scanner observation kind has no product of its own; the component_id and
+// observation_id extras keep the inventory's relation.
+func sharedObservation(s *store.Store, c *model.Record, p model.Projection, o *model.Record) record.Observation {
+	obs := record.Observation{
+		Kind: record.KindObservation, SchemaVersion: 1,
+		ObservedAt: o.Seen,
+	}
+	if o.Source != nil {
+		obs.Scanner = o.Source.Type
+		if o.Source.ScanID != "" {
+			if scan := s.Get(model.KindScan, o.Source.ScanID); scan != nil && scan.Scanner != "" {
+				obs.Scanner = scan.Scanner
+			}
+		}
+	}
+	if obs.Scanner == "" {
+		obs.Scanner = "assetlist"
+	}
+	if claim := o.Claim; claim != nil {
+		obs.CheckID, obs.Title = claim.CheckID, claim.Title
+		obs.Severity, obs.Evidence = record.Severity(claim.Severity), claim.Evidence
+		obs.CVE, obs.CWE = slices.Clone(claim.CVE), slices.Clone(claim.CWE)
+		if claim.CVSS != nil {
+			obs.CVSS = &record.CVSS{Score: claim.CVSS.Score, Vector: claim.CVSS.Vector}
+		}
+	}
+	if obs.CheckID == "" {
+		obs.CheckID = o.ID
+	}
+	if obs.Title == "" {
+		obs.Title = "sighting " + o.ID
+	}
+	name := p.Identity.Product
+	if name == "" {
+		name = strings.TrimSpace(strings.TrimSpace(p.Identity.Manufacturer) + " " + strings.TrimSpace(p.Identity.Model))
+	}
+	version := p.Identity.Release
+	if version == "" {
+		version = p.Identity.Version
+	}
+	if version == "" {
+		version = p.Identity.Build
+	}
+	fixed := ""
+	if o.Claim != nil {
+		fixed = o.Claim.FixedVersion
+	}
+	if name != "" || p.Identity.CPE != "" || version != "" || fixed != "" {
+		obs.Product = &record.ObservationProduct{
+			Name: name, CPE: p.Identity.CPE, Version: version, FixedVersion: fixed,
+		}
+	}
+	host, ip := "", ""
+	if asset := assetOf(s, c); asset != nil {
+		host = asset.Hostname
+		if len(asset.IPs) > 0 {
+			ip = asset.IPs[0]
+			if host == "" {
+				host = ip
+			}
+		}
+	}
+	port, protocol := c.Port, c.Protocol
+	if o.Identity != nil {
+		if o.Identity.Port != 0 {
+			port = o.Identity.Port
+		}
+		if o.Identity.Protocol != "" {
+			protocol = o.Identity.Protocol
+		}
+	}
+	obs.Target = record.ObservationTarget{
+		Host: host, IP: ip, Port: port, Protocol: record.Protocol(protocol),
+	}
+	obs.Extra = map[string]jsontext.Value{
+		"component_id":   extraValue(c.ID),
+		"observation_id": extraValue(o.ID),
+	}
+	if o.Claim != nil && o.Claim.Status != "" {
+		obs.Extra["claim"] = extraValue(o.Claim.Status)
+	}
+	return obs
+}
+
+func extraValue(value string) jsontext.Value {
+	raw, _ := json.Marshal(value)
+	return jsontext.Value(raw)
 }
 
 func listCommand() *cobra.Command {

@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/astr4liteEx/chainkit/record"
 )
 
 // SchemaVersion is the version of every inventory record kind.
@@ -107,20 +109,22 @@ type Record struct {
 	Fingerprint string `json:"fingerprint,omitzero"`
 
 	// An assessment.
-	SubjectID   string     `json:"subject_id,omitzero"`
-	Assessed    *Identity  `json:"assessed,omitzero"`
-	Outdated    string     `json:"outdated,omitzero"`
-	Unsupported string     `json:"unsupported,omitzero"`
-	Action      string     `json:"action,omitzero"`
-	Reasons     []string   `json:"reasons,omitzero"`
-	Latest      string     `json:"latest,omitzero"`
-	Support     *Support   `json:"support,omitzero"`
-	Claims      []string   `json:"claims,omitzero"`
-	Lifecycle   *Lifecycle `json:"lifecycle,omitzero"`
-	Vulnx       *Vulnx     `json:"vulnx,omitzero"`
-	AssessedAt  string     `json:"assessed_at,omitzero"`
-	ExpiresAt   string     `json:"expires_at,omitzero"`
-	Stale       bool       `json:"stale,omitzero"`
+	SubjectID   string              `json:"subject_id,omitzero"`
+	Assessed    *Identity           `json:"assessed,omitzero"`
+	Asset       *AssetContext       `json:"asset,omitzero"`
+	Evidence    *AssessmentEvidence `json:"evidence,omitzero"`
+	Outdated    string              `json:"outdated,omitzero"`
+	Unsupported string              `json:"unsupported,omitzero"`
+	Action      string              `json:"action,omitzero"`
+	Reasons     []string            `json:"reasons,omitzero"`
+	Latest      string              `json:"latest,omitzero"`
+	Support     *Support            `json:"support,omitzero"`
+	Claims      []string            `json:"claims,omitzero"`
+	Lifecycle   *Lifecycle          `json:"lifecycle,omitzero"`
+	Vulnx       *Vulnx              `json:"vulnx,omitzero"`
+	AssessedAt  string              `json:"assessed_at,omitzero"`
+	ExpiresAt   string              `json:"expires_at,omitzero"`
+	Stale       bool                `json:"stale,omitzero"`
 
 	// A scan.
 	File     string `json:"file,omitzero"`
@@ -248,6 +252,26 @@ type CVE struct {
 	CVSS           float64 `json:"cvss,omitzero"`
 	KnownExploited bool    `json:"known_exploited,omitzero"`
 	PublicExploit  bool    `json:"public_exploit,omitzero"`
+}
+
+// AssetContext is the asset and service an assessment was made against. It
+// is evidence, so it is kept even after the asset or service changes.
+type AssetContext struct {
+	ID        string   `json:"id"`
+	ServiceID string   `json:"service_id,omitzero"`
+	Hostname  string   `json:"hostname,omitzero"`
+	Aliases   []string `json:"aliases,omitzero"`
+	IPs       []string `json:"ips,omitzero"`
+	MACs      []string `json:"macs,omitzero"`
+	Site      string   `json:"site,omitzero"`
+	Type      string   `json:"type,omitzero"`
+}
+
+// AssessmentEvidence is the scanner evidence an assessment used. The
+// observations are shared observation records, kept verbatim so their
+// component_id and observation_id extras preserve the inventory relation.
+type AssessmentEvidence struct {
+	Observations []record.Observation `json:"observations"`
 }
 
 var (
@@ -408,6 +432,24 @@ func (r *Record) Validate() error {
 		}
 		if r.Action != "" && !slices.Contains(Actions, r.Action) {
 			return fmt.Errorf("action: %q is not an action", r.Action)
+		}
+		if r.Asset != nil {
+			if r.Asset.ID == "" || !idPattern.MatchString(r.Asset.ID) {
+				return fmt.Errorf("assessment asset: %q is not an asset ID", r.Asset.ID)
+			}
+			if r.Asset.ServiceID != "" && !idPattern.MatchString(r.Asset.ServiceID) {
+				return fmt.Errorf("assessment asset: %q is not a service ID", r.Asset.ServiceID)
+			}
+		}
+		if r.Evidence != nil {
+			for i, o := range r.Evidence.Observations {
+				if o.Kind != record.KindObservation {
+					return fmt.Errorf("assessment evidence %d: kind %q is not an observation", i+1, o.Kind)
+				}
+				if o.Target.Host == "" && o.Target.IP == "" {
+					return fmt.Errorf("assessment evidence %d: observation has no target host or IP", i+1)
+				}
+			}
 		}
 	case KindScan:
 		if r.Seen == "" {

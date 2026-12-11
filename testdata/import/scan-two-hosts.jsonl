@@ -1,0 +1,5 @@
+{"kind":"host","schema_version":1,"scanner":"nessus","hostname":"web01.example.test","ips":["192.0.2.10"],"type":"server","observed_at":"2026-02-10T10:00:00Z"}
+{"kind":"host","schema_version":1,"scanner":"nessus","hostname":"web02.example.test","ips":["192.0.2.11"],"type":"server","observed_at":"2026-02-10T10:00:01Z"}
+{"kind":"component","schema_version":1,"scanner":"nessus","hostname":"web01.example.test","type":"software","product":"Apache Tomcat","version":"8.5.62","cpe":"cpe:/a:apache:tomcat","path":"/opt/tomcat","observed_at":"2026-02-10T10:00:00Z"}
+{"kind":"component","schema_version":1,"scanner":"nessus","hostname":"web02.example.test","type":"software","product":"Apache Tomcat","version":"8.5.62","cpe":"cpe:/a:apache:tomcat","path":"/opt/tomcat","observed_at":"2026-02-10T10:00:01Z"}
+{"kind":"observation","schema_version":1,"scanner":"nessus","check_id":"100003","title":"Apache Tomcat missing update","target":{"host":"web01.example.test","port":8080,"protocol":"tcp"},"severity":"high","cve":["CVE-2026-0001"],"product":{"name":"Apache Tomcat","cpe":"cpe:/a:apache:tomcat","version":"8.5.62","fixed_version":"8.5.63"},"observed_at":"2026-02-10T10:00:00Z"}

@@ -83,6 +83,7 @@ type Review struct {
 type Component struct {
 	Kind          string         `json:"kind"`
 	SchemaVersion int            `json:"schema_version,omitempty"`
+	ViewVersion   int            `json:"view_version,omitempty"`
 	ID            string         `json:"id"`
 	Type          string         `json:"type"`
 	AssetID       string         `json:"asset_id,omitempty"`

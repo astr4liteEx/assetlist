@@ -29,6 +29,8 @@ type identity struct {
 	Product   string `json:"product"`
 	Version   string `json:"version"`
 	CPE       string `json:"cpe"`
+	ProductID string `json:"product_id"`
+	Release   string `json:"release"`
 	Path      string `json:"path"`
 	Port      int    `json:"port"`
 	Protocol  string `json:"protocol"`
@@ -54,6 +56,7 @@ type review struct {
 type recordView struct {
 	Kind          string   `json:"kind"`
 	SchemaVersion int      `json:"schema_version"`
+	ViewVersion   int      `json:"view_version"`
 	ID            string   `json:"id"`
 	Rev           string   `json:"rev"`
 	Hostname      string   `json:"hostname"`
@@ -68,30 +71,34 @@ type recordView struct {
 		Port     int    `json:"port"`
 		Protocol string `json:"protocol"`
 	} `json:"scope"`
-	Type         string         `json:"type"`
-	AssetID      string         `json:"asset_id"`
-	ServiceID    string         `json:"service_id"`
-	ComponentID  string         `json:"component_id"`
-	Seen         string         `json:"seen"`
-	Fingerprint  string         `json:"fingerprint"`
-	File         string         `json:"file"`
-	Scanner      string         `json:"scanner"`
-	Started      string         `json:"started"`
-	Ended        string         `json:"ended"`
-	Hosts        int            `json:"hosts"`
-	Coverage     string         `json:"coverage"`
-	Depth        int            `json:"depth"`
-	Path         string         `json:"path"`
-	Port         int            `json:"port"`
-	Protocol     string         `json:"protocol"`
-	Name         string         `json:"name"`
-	Product      string         `json:"product"`
-	Version      string         `json:"version"`
-	Notes        string         `json:"notes"`
-	Overrides    map[string]any `json:"overrides"`
-	Identity     *identity      `json:"identity"`
-	Verification *verification  `json:"verification"`
-	Claim        *struct {
+	Type          string         `json:"type"`
+	AssetID       string         `json:"asset_id"`
+	ServiceID     string         `json:"service_id"`
+	ComponentID   string         `json:"component_id"`
+	Seen          string         `json:"seen"`
+	Fingerprint   string         `json:"fingerprint"`
+	File          string         `json:"file"`
+	Scanner       string         `json:"scanner"`
+	Started       string         `json:"started"`
+	Ended         string         `json:"ended"`
+	Hosts         int            `json:"hosts"`
+	Coverage      string         `json:"coverage"`
+	Depth         int            `json:"depth"`
+	Path          string         `json:"path"`
+	Port          int            `json:"port"`
+	Protocol      string         `json:"protocol"`
+	Name          string         `json:"name"`
+	Product       string         `json:"product"`
+	Version       string         `json:"version"`
+	Notes         string         `json:"notes"`
+	Overrides     map[string]any `json:"overrides"`
+	Identity      *identity      `json:"identity"`
+	Verification  *verification  `json:"verification"`
+	SubjectID     string         `json:"subject_id"`
+	Action        string         `json:"action"`
+	ApprovedModel string         `json:"approved_model"`
+	Reasons       []string       `json:"reasons"`
+	Claim         *struct {
 		CheckID      string   `json:"check_id"`
 		Title        string   `json:"title"`
 		Severity     string   `json:"severity"`
@@ -101,6 +108,16 @@ type recordView struct {
 		CVE          []string `json:"cve"`
 		FixedVersion string   `json:"fixed_version"`
 	} `json:"claim"`
+	Asset *struct {
+		ID        string   `json:"id"`
+		ServiceID string   `json:"service_id"`
+		Hostname  string   `json:"hostname"`
+		Aliases   []string `json:"aliases"`
+		IPs       []string `json:"ips"`
+		MACs      []string `json:"macs"`
+		Site      string   `json:"site"`
+		Type      string   `json:"type"`
+	} `json:"asset"`
 	Review *review `json:"review"`
 	Source *struct {
 		Type   string `json:"type"`
@@ -113,6 +130,17 @@ func records(t *testing.T, data string) []recordView {
 	var out []recordView
 	for _, line := range strings.Split(strings.TrimSpace(data), "\n") {
 		if line == "" {
+			continue
+		}
+		var head struct {
+			Kind string `json:"kind"`
+		}
+		if err := json.Unmarshal([]byte(line), &head); err != nil {
+			t.Fatalf("output line is not a record: %v\n%s", err, line)
+		}
+		// `component get` carries the related evidence as shared
+		// observation records; component readers skip them.
+		if head.Kind == "observation" {
 			continue
 		}
 		var rec recordView

@@ -42,6 +42,8 @@ assetlist component add --type software --asset A-001 \
 	--product "Apache Tomcat" --version 8.5.62 --cpe cpe:/a:apache:tomcat
 assetlist component get C-001
 assetlist component get --todo
+assetlist component get | assetcheck check --knowledgebase knowledgebase | assetlist import
+assetlist component get | assetcheck resolve --knowledgebase knowledgebase | assetlist import
 assetlist component verify C-001 --note "version page on 8080"
 assetlist component verify C-001 --version 8.5.63 --note "vendor advisory"
 assetlist component reject C-009 --note "removed, stale registry entry"
@@ -110,7 +112,11 @@ terminal. Scan imports are never asked about and always start unverified.
 A component's current identity is computed from its source sightings and the
 person's overrides every time it is read, so the stored component does not
 copy the scanner's value. `component get` and `show` also print the derived
-to-do state and any disagreement between sources. `component set <id> notes
+to-do state and any disagreement between sources. `component get` prints the
+component's asset context (with `view_version: 1`) and then its related
+sightings as shared observation records, so the pipeline to `assetcheck`
+carries the relation and the evidence to `assetlist import` without guessing
+by product name. `component set <id> notes
 <text>` edits the free-text note without touching the identity, overrides or
 verification; `component unset <id> notes` clears it. The TUI's note form
 uses this command.
@@ -182,4 +188,7 @@ by [tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
   six report columns, provenance and the verified-only default. The schema is
   published in `schema/`; the fixtures cover verified rows, unverified
   previews, conflicts, coverage, stale assessments and stable identities.
+- Step 01.1: `component get` carries the asset context and related shared
+  observations; import stores the assessment's asset context and evidence and
+  applies `assetcheck-resolution` answers to the named component.
 - Branch `rebuild` is the integration branch. The repository has no remote.
