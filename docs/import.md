@@ -69,8 +69,12 @@ different machine: an address may have been reused, so the old asset is left
 alone and a second asset is created. `--site` limits matching to one site and
 fills new assets, which helps when two sites use the same private addresses.
 
-Components are matched on their asset by type and product (CPE's product part,
+Components are matched on their asset by type and product (CPE's product key,
 or the product name) and by place: an installed path, or a port and protocol.
+The CPE key is chainkit/cpe's one rule, `part:vendor:product`: 2.2, 2.3 and
+`x-cpe` forms are lower-cased and unescaped, the version and qualifiers are
+ignored, and a wildcard, an address or a missing part/vendor/product gives no
+key. Two products from one vendor stay two components.
 Two installations of one product at different paths stay two components. An
 asset has one OS component, and normally one hardware component, so a changed
 answer on a rescan is a disagreement about that component rather than a
