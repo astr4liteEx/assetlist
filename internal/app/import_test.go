@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -530,7 +531,7 @@ func TestImportUsageAndInputErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := runInvoke(t, inventory, "import", empty); got.code != 1 ||
-		!strings.Contains(got.stderr, "no host, component, service, observation or scope") {
+		!strings.Contains(got.stderr, "no host, component, service, observation, scope, assessment or resolution") {
 		t.Fatalf("empty input = %d, %q", got.code, got.stderr)
 	}
 
@@ -560,16 +561,35 @@ func TestImportUsageAndInputErrors(t *testing.T) {
 }
 
 type assessmentView struct {
-	Kind        string   `json:"kind"`
-	ID          string   `json:"id"`
-	SubjectID   string   `json:"subject_id"`
-	Outdated    string   `json:"outdated"`
-	Unsupported string   `json:"unsupported"`
-	Action      string   `json:"action"`
-	Latest      string   `json:"latest"`
-	Reasons     []string `json:"reasons"`
-	AssessedAt  string   `json:"assessed_at"`
-	Assessed    identity `json:"assessed"`
+	Kind          string   `json:"kind"`
+	SchemaVersion int      `json:"schema_version"`
+	ID            string   `json:"id"`
+	SubjectID     string   `json:"subject_id"`
+	Outdated      string   `json:"outdated"`
+	Unsupported   string   `json:"unsupported"`
+	Action        string   `json:"action"`
+	Latest        string   `json:"latest"`
+	Reasons       []string `json:"reasons"`
+	AssessedAt    string   `json:"assessed_at"`
+	Assessed      identity `json:"assessed"`
+	Asset         *struct {
+		ID        string   `json:"id"`
+		ServiceID string   `json:"service_id"`
+		Hostname  string   `json:"hostname"`
+		IPs       []string `json:"ips"`
+	} `json:"asset"`
+	Evidence *struct {
+		Observations []struct {
+			Kind          string `json:"kind"`
+			CheckID       string `json:"check_id"`
+			ComponentID   string `json:"component_id"`
+			ObservationID string `json:"observation_id"`
+			Product       struct {
+				Name         string `json:"name"`
+				FixedVersion string `json:"fixed_version"`
+			} `json:"product"`
+		} `json:"observations"`
+	} `json:"evidence"`
 }
 
 // TestImportAssetcycleAssessment maps the checker's own kind onto the
@@ -629,7 +649,7 @@ func TestImportAssetcycleAssessment(t *testing.T) {
 func TestImportAssessmentNeedsAnInventoryComponent(t *testing.T) {
 	inventory := newInventory(t)
 	bad := filepath.Join(t.TempDir(), "bad-assessment.jsonl")
-	data := `{"kind":"assetcycle-assessment","schema_version":1,"subject_id":"C-999","subject":{"kind":"component","schema_version":1,"type":"software","product":"Invented Tool","version":"1"},"outdated":"no","unsupported":"no","action":"none","reasons":[],"assessed_at":"2026-02-11T09:00:00Z"}` + "\n"
+	data := `{"kind":"assetcycle-assessment","schema_version":1,"subject_id":"C-999","subject":{"kind":"component","schema_version":1,"type":"software","product":"Invented Tool","version":"1"},"outdated":"no","unsupported":"no","action":"none","reasons":["invented"],"assessed_at":"2026-02-11T09:00:00Z"}` + "\n"
 	if err := os.WriteFile(bad, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -650,12 +670,336 @@ func TestImportAssessmentNeedsAnInventoryComponent(t *testing.T) {
 	}
 
 	noID := filepath.Join(t.TempDir(), "no-subject.jsonl")
-	data = `{"kind":"assetcycle-assessment","schema_version":1,"subject":{"kind":"component","schema_version":1,"type":"software","product":"Invented Tool","version":"1"},"outdated":"no","unsupported":"no","action":"none","reasons":[],"assessed_at":"2026-02-11T09:00:00Z"}` + "\n"
+	data = `{"kind":"assetcycle-assessment","schema_version":1,"subject":{"kind":"component","schema_version":1,"type":"software","product":"Invented Tool","version":"1"},"outdated":"no","unsupported":"no","action":"none","reasons":["invented"],"assessed_at":"2026-02-11T09:00:00Z"}` + "\n"
 	if err := os.WriteFile(noID, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	got = runInvoke(t, inventory, "import", noID)
 	if got.code != 1 || !strings.Contains(got.stderr, "no subject_id") {
 		t.Fatalf("no subject ID = %d, %q", got.code, got.stderr)
+	}
+}
+
+// sharedObservationView is one shared observation `component get` prints.
+type sharedObservationView struct {
+	Kind          string `json:"kind"`
+	CheckID       string `json:"check_id"`
+	Title         string `json:"title"`
+	ComponentID   string `json:"component_id"`
+	ObservationID string `json:"observation_id"`
+	Target        struct {
+		Host string `json:"host"`
+		IP   string `json:"ip"`
+	} `json:"target"`
+	Product struct {
+		Name         string `json:"name"`
+		CPE          string `json:"cpe"`
+		Version      string `json:"version"`
+		FixedVersion string `json:"fixed_version"`
+	} `json:"product"`
+}
+
+// componentGet reads one `component get` stream: the component and the
+// shared observation records that follow it.
+func componentGet(t *testing.T, inventory, id string) (recordView, []sharedObservationView) {
+	t.Helper()
+	got := mustRun(t, inventory, "component", "get", id)
+	var component recordView
+	var evidence []sharedObservationView
+	for _, line := range strings.Split(strings.TrimSpace(got.stdout), "\n") {
+		if line == "" {
+			continue
+		}
+		var head struct {
+			Kind string `json:"kind"`
+		}
+		if err := json.Unmarshal([]byte(line), &head); err != nil {
+			t.Fatalf("component get line is not JSON: %v\n%s", err, line)
+		}
+		switch head.Kind {
+		case "observation":
+			var observation sharedObservationView
+			if err := json.Unmarshal([]byte(line), &observation); err != nil {
+				t.Fatalf("evidence observation does not decode: %v\n%s", err, line)
+			}
+			evidence = append(evidence, observation)
+		case "inventory-component":
+			if err := json.Unmarshal([]byte(line), &component); err != nil {
+				t.Fatalf("component does not decode: %v\n%s", err, line)
+			}
+		default:
+			t.Fatalf("unexpected component get kind %q: %s", head.Kind, line)
+		}
+	}
+	return component, evidence
+}
+
+// TestImportTwoHostsKeepsClaimOnTheRightComponent is the two-host fixture:
+// both hosts run the same product and version, only web01 has a scanner
+// claim. The claim must stay attached to web01's component, and component get
+// must carry the asset context and the related shared observation.
+func TestImportTwoHostsKeepsClaimOnTheRightComponent(t *testing.T) {
+	inventory := newInventory(t)
+	mustImportFixture(t, inventory, "scan-two-hosts")
+
+	components := kindRecords(t, inventory, "inventory-component")
+	if len(components) != 2 {
+		t.Fatalf("components = %d, want one on each host: %#v", len(components), components)
+	}
+	views := map[string]recordView{}
+	evidence := map[string][]sharedObservationView{}
+	for _, c := range components {
+		view, obs := componentGet(t, inventory, c.ID)
+		views[c.ID], evidence[c.ID] = view, obs
+	}
+	byHost := func(host string) (string, recordView) {
+		for id, view := range views {
+			if view.Asset != nil && view.Asset.Hostname == host {
+				return id, view
+			}
+		}
+		t.Fatalf("no component on %s: %#v", host, views)
+		return "", recordView{}
+	}
+	web01ID, web01 := byHost("web01.example.test")
+	web02ID, web02 := byHost("web02.example.test")
+	if web01ID == web02ID {
+		t.Fatalf("both hosts share component %s", web01ID)
+	}
+	if web01.Asset == nil || len(web01.Asset.IPs) != 1 || web01.Asset.IPs[0] != "192.0.2.10" ||
+		web02.Asset == nil || len(web02.Asset.IPs) != 1 || web02.Asset.IPs[0] != "192.0.2.11" {
+		t.Fatalf("asset context = %#v and %#v", web01.Asset, web02.Asset)
+	}
+	var claim *sharedObservationView
+	for i := range evidence[web01ID] {
+		if evidence[web01ID][i].Product.FixedVersion != "" {
+			claim = &evidence[web01ID][i]
+		}
+	}
+	if claim == nil {
+		t.Fatalf("web01 evidence = %#v, want its scanner claim", evidence[web01ID])
+	}
+	if claim.ComponentID != web01ID || claim.ObservationID == "" ||
+		claim.Product.Name != "Apache Tomcat" || claim.Product.FixedVersion != "8.5.63" ||
+		claim.Target.Host != "web01.example.test" {
+		t.Fatalf("web01 claim = %#v", claim)
+	}
+	for _, observation := range evidence[web02ID] {
+		if observation.Product.FixedVersion != "" {
+			t.Fatalf("the claim leaked to web02: %#v", observation)
+		}
+	}
+	for _, o := range kindRecords(t, inventory, "inventory-observation") {
+		if o.Claim != nil {
+			if o.ComponentID != web01ID || o.AssetID != web01.Asset.ID {
+				t.Fatalf("claim attached to %s on %s, want %s on %s", o.ComponentID, o.AssetID, web01ID, web01.Asset.ID)
+			}
+		}
+	}
+}
+
+// TestComponentGetUsesProjectedIdentityInEvidence checks that the shared
+// observation's product comes from the component's current identity, not from
+// the older scanner claim, so assetcheck relates the evidence to this exact
+// installed version.
+func TestComponentGetUsesProjectedIdentityInEvidence(t *testing.T) {
+	inventory := newInventory(t)
+	mustImportFixture(t, inventory, "scan-newer")
+	view, evidence := componentGet(t, inventory, "C-002")
+	if view.Asset == nil || view.Asset.ID != "A-001" || view.Asset.Hostname != "web01.example.test" {
+		t.Fatalf("asset context = %#v", view.Asset)
+	}
+	if view.Identity == nil || view.Identity.Version != "8.5.63" {
+		t.Fatalf("projected identity = %#v", view.Identity)
+	}
+	var claim *sharedObservationView
+	for i := range evidence {
+		if evidence[i].Product.FixedVersion != "" {
+			claim = &evidence[i]
+		}
+	}
+	if claim == nil {
+		t.Fatalf("evidence = %#v, want the scanner claim", evidence)
+	}
+	if claim.Product.Name != "Apache Tomcat" || claim.Product.Version != "8.5.63" ||
+		claim.Product.CPE != "cpe:/a:apache:tomcat" || claim.Product.FixedVersion != "8.5.64" {
+		t.Fatalf("evidence product = %#v, want the projected identity", claim.Product)
+	}
+	if claim.ComponentID != "C-002" || claim.Target.Host != "web01.example.test" {
+		t.Fatalf("evidence relation = %#v", claim)
+	}
+}
+
+// TestImportResolutionSavesDecisionsWithoutScanOrHost checks that a resolve
+// decision names an existing component and changes only that component: no
+// scan, asset or sighting is invented.
+func TestImportResolutionSavesDecisionsWithoutScanOrHost(t *testing.T) {
+	inventory := newInventory(t)
+	mustImportFixture(t, inventory, "scan-two-hosts")
+	assetsBefore := len(kindRecords(t, inventory, "inventory-asset"))
+	scansBefore := len(kindRecords(t, inventory, "inventory-scan"))
+	hardware := records(t, mustRun(t, inventory, "component", "add", "--type", "hardware",
+		"--asset", "A-001", "--manufacturer", "Example Networks", "--model", "Example Switch 2960",
+		"--unverified").stdout)[0]
+
+	path := filepath.Join(t.TempDir(), "resolution.jsonl")
+	data := `{"kind":"assetcheck-resolution","schema_version":1,"subject_id":"C-001","product_id":"apache:tomcat","release":"8.5"}` + "\n" +
+		`{"kind":"assetcheck-resolution","schema_version":1,"subject_id":"` + hardware.ID + `","approved_model":"Example Switch 2960"}` + "\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := runInvoke(t, inventory, "import", path)
+	if got.code != 0 {
+		t.Fatalf("resolution import = %d, %q\n%s", got.code, got.stderr, got.stdout)
+	}
+	view := records(t, mustRun(t, inventory, "component", "get", "C-001").stdout)[0]
+	if fmt.Sprint(view.Overrides["product_id"]) != "apache:tomcat" || fmt.Sprint(view.Overrides["release"]) != "8.5" {
+		t.Fatalf("resolution was not saved: %#v", view.Overrides)
+	}
+	if view.Identity == nil || view.Identity.ProductID != "apache:tomcat" || view.Identity.Release != "8.5" {
+		t.Fatalf("projection does not use the resolution: %#v", view.Identity)
+	}
+	if got := len(kindRecords(t, inventory, "inventory-asset")); got != assetsBefore {
+		t.Fatalf("resolution imported an asset: %d, want %d", got, assetsBefore)
+	}
+	if got := len(kindRecords(t, inventory, "inventory-scan")); got != scansBefore {
+		t.Fatalf("resolution imported a scan: %d, want %d", got, scansBefore)
+	}
+	hardwareView := records(t, mustRun(t, inventory, "component", "get", hardware.ID).stdout)[0]
+	if hardwareView.ApprovedModel != "Example Switch 2960" {
+		t.Fatalf("approved model = %q, want the resolution's approval", hardwareView.ApprovedModel)
+	}
+	before, err := os.ReadFile(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second := runInvoke(t, inventory, "import", path); second.code != 0 {
+		t.Fatalf("second resolution import = %d, %q", second.code, second.stderr)
+	}
+	after, err := os.ReadFile(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("importing the same resolution twice changed the inventory")
+	}
+}
+
+// TestImportAssessmentV2CarriesAssetContextAndEvidence maps the v2 contract
+// onto the stored assessment: the asset context and the shared observation
+// the checker used survive, and the evidence keeps the inventory relation.
+func TestImportAssessmentV2CarriesAssetContextAndEvidence(t *testing.T) {
+	inventory := newInventory(t)
+	mustImportFixture(t, inventory, "scan-two-hosts")
+	observations := kindRecords(t, inventory, "inventory-observation")
+	var claim *recordView
+	for i := range observations {
+		if observations[i].Claim != nil && observations[i].ComponentID == "C-001" {
+			claim = &observations[i]
+			break
+		}
+	}
+	if claim == nil {
+		t.Fatal("the two-host fixture has no claim to import")
+	}
+	path := filepath.Join(t.TempDir(), "assessment-v2.jsonl")
+	data := fmt.Sprintf(`{"kind":"assetcycle-assessment","schema_version":2,"subject_id":"C-001","subject":{"kind":"component","schema_version":1,"type":"software","product":"Apache Tomcat","version":"8.5.62","cpe":"cpe:/a:apache:tomcat"},"asset":{"id":"A-001","hostname":"web01.example.test","ips":["192.0.2.10"]},"evidence":{"observations":[{"kind":"observation","schema_version":1,"scanner":"nessus","check_id":"100003","title":"Apache Tomcat missing update","target":{"host":"web01.example.test"},"product":{"name":"Apache Tomcat","version":"8.5.62","fixed_version":"8.5.63"},"component_id":"C-001","observation_id":%q}]},"outdated":"unknown","unsupported":"unknown","action":"review","reasons":["the vulnerability source reports no matching CVEs; support and outdated are unproven"],"assessed_at":"2026-02-11T09:00:00Z"}`+"\n", claim.ID)
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := runInvoke(t, inventory, "import", path)
+	if got.code != 0 {
+		t.Fatalf("v2 assessment import = %d, %q\n%s", got.code, got.stderr, got.stdout)
+	}
+	var stored *assessmentView
+	for _, row := range kindRecords(t, inventory, "inventory-assessment") {
+		if row.SubjectID == "C-001" {
+			var a assessmentView
+			if err := json.Unmarshal([]byte(mustRun(t, inventory, "show", row.ID).stdout), &a); err != nil {
+				t.Fatalf("stored assessment does not decode: %v", err)
+			}
+			stored = &a
+			break
+		}
+	}
+	if stored == nil || stored.Asset == nil || stored.Asset.ID != "A-001" ||
+		stored.Asset.Hostname != "web01.example.test" {
+		t.Fatalf("stored assessment asset context = %#v", stored)
+	}
+	if stored.Evidence == nil || len(stored.Evidence.Observations) != 1 {
+		t.Fatalf("stored assessment evidence = %#v", stored.Evidence)
+	}
+	observation := stored.Evidence.Observations[0]
+	if observation.CheckID != "100003" || observation.ComponentID != "C-001" ||
+		observation.ObservationID != claim.ID || observation.Product.FixedVersion != "8.5.63" {
+		t.Fatalf("stored evidence observation = %#v", observation)
+	}
+	before, err := os.ReadFile(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again := runInvoke(t, inventory, "import", path); again.code != 0 {
+		t.Fatalf("repeat v2 import = %d, %q", again.code, again.stderr)
+	}
+	after, err := os.ReadFile(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("importing the same v2 assessment twice changed the inventory")
+	}
+}
+
+// TestImportAssessmentV2RejectsEvidenceFromAnotherComponent refuses a
+// relation that would attach one host's evidence to another component.
+func TestImportAssessmentV2RejectsEvidenceFromAnotherComponent(t *testing.T) {
+	inventory := newInventory(t)
+	mustImportFixture(t, inventory, "scan-two-hosts")
+	before, err := os.ReadFile(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "wrong-relation.jsonl")
+	data := `{"kind":"assetcycle-assessment","schema_version":2,"subject_id":"C-001","subject":{"kind":"component","schema_version":1,"type":"software","product":"Apache Tomcat","version":"8.5.62"},"asset":{"id":"A-001"},"evidence":{"observations":[{"kind":"observation","schema_version":1,"check_id":"x","title":"x","target":{"host":"web02.example.test"},"component_id":"C-002","observation_id":"O-999"}]},"outdated":"unknown","unsupported":"unknown","action":"review","reasons":["x"],"assessed_at":"2026-02-11T09:00:00Z"}` + "\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := runInvoke(t, inventory, "import", path)
+	if got.code != 1 || !strings.Contains(got.stderr, "is about component C-002, not C-001") {
+		t.Fatalf("wrong evidence relation = %d, %q", got.code, got.stderr)
+	}
+	after, err := os.ReadFile(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("a refused assessment changed the inventory")
+	}
+}
+
+// TestImportCleanAssessmentWithReasons accepts the complete clean-only
+// assessment assetcheck now emits: unknown/unknown, action review and a
+// non-empty reason.
+func TestImportCleanAssessmentWithReasons(t *testing.T) {
+	inventory := newInventory(t)
+	mustImportFixture(t, inventory, "scan-two-hosts")
+	path := filepath.Join(t.TempDir(), "clean-assessment.jsonl")
+	data := `{"kind":"assetcycle-assessment","schema_version":2,"subject_id":"C-001","subject":{"kind":"component","schema_version":1,"type":"software","hostname":"web01.example.test","product":"Apache Tomcat","version":"8.5.62"},"asset":{"id":"A-001","hostname":"web01.example.test","ips":["192.0.2.10"]},"evidence":{"observations":[]},"outdated":"unknown","unsupported":"unknown","action":"review","reasons":["the vulnerability source reports no matching CVEs; support and outdated are unproven"],"assessed_at":"2026-02-11T09:00:00Z"}` + "\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := runInvoke(t, inventory, "import", path)
+	if got.code != 0 {
+		t.Fatalf("clean assessment import = %d, %q\n%s", got.code, got.stderr, got.stdout)
+	}
+	var stored *recordView
+	for _, a := range kindRecords(t, inventory, "inventory-assessment") {
+		if a.SubjectID == "C-001" {
+			stored = &a
+			break
+		}
+	}
+	if stored == nil || stored.Action != "review" || len(stored.Reasons) != 1 {
+		t.Fatalf("clean assessment = %#v", stored)
 	}
 }

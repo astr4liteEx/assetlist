@@ -168,6 +168,12 @@ func appendLine(into any, raw []byte) error {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
+		// `component get` also prints the shared observation records the
+		// component is related to. The TUI does not present that evidence;
+		// skip it rather than refusing the whole read.
+		if item.Kind == "observation" {
+			return nil
+		}
 		if item.Kind != "inventory-component" {
 			return fmt.Errorf("%q is not an inventory-component", item.Kind)
 		}

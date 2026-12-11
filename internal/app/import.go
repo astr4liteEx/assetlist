@@ -1,7 +1,8 @@
 // import.go is `assetlist import`: it turns chainkit's shared host, component,
-// service and observation records, and report's scope rows, into one project
-// inventory. It reads all of its input before writing, appends sightings and
-// never changes a person's decision.
+// service and observation records, report's scope rows, and assetcheck's
+// assessments and resolutions into one project inventory. It reads all of its
+// input before writing, appends sightings and never changes a person's
+// decision except an explicit resolution answer.
 package app
 
 import (
@@ -51,22 +52,39 @@ type importRecord struct {
 	obs        *ckrecord.Observation
 	scope      *scopeRow
 	assessment *assessmentRow
+	resolution *resolutionRow
 }
 
 // assessmentRow is one assetcheck assessment. The verifier maps it onto the
 // inventory's own assessment kind; only the members the mapping needs are
 // typed, so a newer checker's extra members are ignored.
 type assessmentRow struct {
+	Kind          string                    `json:"kind"`
+	SchemaVersion int                       `json:"schema_version"`
+	SubjectID     string                    `json:"subject_id"`
+	Subject       *ckrecord.Component       `json:"subject"`
+	Asset         *model.AssetContext       `json:"asset,omitzero"`
+	Evidence      *model.AssessmentEvidence `json:"evidence,omitzero"`
+	Outdated      string                    `json:"outdated"`
+	Unsupported   string                    `json:"unsupported"`
+	Action        string                    `json:"action"`
+	Latest        string                    `json:"latest,omitzero"`
+	Reasons       []string                  `json:"reasons"`
+	AssessedAt    string                    `json:"assessed_at"`
+}
+
+// resolutionRow is one assetcheck resolve decision. The subject_id names the
+// inventory component; the decisions are applied to that component without
+// inventing a scan, host or sighting. A subject component is accepted when a
+// producer includes it, but the ID is the relation.
+type resolutionRow struct {
 	Kind          string              `json:"kind"`
 	SchemaVersion int                 `json:"schema_version"`
 	SubjectID     string              `json:"subject_id"`
-	Subject       *ckrecord.Component `json:"subject"`
-	Outdated      string              `json:"outdated"`
-	Unsupported   string              `json:"unsupported"`
-	Action        string              `json:"action"`
-	Latest        string              `json:"latest,omitzero"`
-	Reasons       []string            `json:"reasons"`
-	AssessedAt    string              `json:"assessed_at"`
+	Subject       *ckrecord.Component `json:"subject,omitzero"`
+	ProductID     string              `json:"product_id,omitzero"`
+	Release       string              `json:"release,omitzero"`
+	ApprovedModel string              `json:"approved_model,omitzero"`
 }
 
 // scopeRow is report's scope record. Only the members import needs are typed;
@@ -132,7 +150,7 @@ func runImport(cmd *cobra.Command, args []string) error {
 		return cli.Exit(cli.ExitProblems, nil)
 	}
 	if len(read.records) == 0 {
-		return report(cmd, s.Path, 0, "input", "there are no host, component, service, observation or scope records to import")
+		return report(cmd, s.Path, 0, "input", "there are no host, component, service, observation, scope, assessment or resolution records to import")
 	}
 	plan, err := newImportPlan(cmd, s, opts, read.records)
 	if err != nil {
@@ -315,8 +333,19 @@ func readImportStream(cmd *cobra.Command, path string, r io.Reader, out *readImp
 				continue
 			}
 			out.records = append(out.records, importRecord{path: path, line: line, assessment: &v})
+		case "assetcheck-resolution":
+			var v resolutionRow
+			if err := json.Unmarshal(rec.Raw, &v); err != nil {
+				out.problem(cmd, path, line, "input", "resolution is not readable: %v", err)
+				continue
+			}
+			if msg := checkResolution(&v); msg != "" {
+				out.problem(cmd, path, line, "records", "%s", msg)
+				continue
+			}
+			out.records = append(out.records, importRecord{path: path, line: line, resolution: &v})
 		default:
-			out.problem(cmd, path, line, "records", "%q is not a record this command imports; it reads host, component, service, observation, scope and assetcycle-assessment", rec.Kind)
+			out.problem(cmd, path, line, "records", "%q is not a record this command imports; it reads host, component, service, observation, scope, assetcycle-assessment and assetcheck-resolution", rec.Kind)
 		}
 	}
 	return nil
@@ -438,7 +467,18 @@ func checkAssessment(a *assessmentRow) string {
 	if a.Kind != "assetcycle-assessment" {
 		return fmt.Sprintf("kind %q is not assetcycle-assessment", a.Kind)
 	}
-	if a.SchemaVersion != 1 {
+	switch a.SchemaVersion {
+	case 1:
+		// Version 1 is the verdict-only legacy contract. It has no
+		// inventory context or observations to map.
+	case 2:
+		if a.Asset == nil {
+			return "assessment schema version 2 has no asset context"
+		}
+		if a.Evidence == nil || a.Evidence.Observations == nil {
+			return "assessment schema version 2 has no evidence observations array"
+		}
+	default:
 		return fmt.Sprintf("schema version %d is not known to this version", a.SchemaVersion)
 	}
 	if a.SubjectID == "" {
@@ -447,11 +487,30 @@ func checkAssessment(a *assessmentRow) string {
 	if a.Subject == nil {
 		return "assessment has no subject component"
 	}
-	if a.Outdated == "" || a.Unsupported == "" || a.Action == "" || a.Reasons == nil || a.AssessedAt == "" {
-		return "assessment needs outdated, unsupported, action, reasons and assessed_at"
+	if a.Outdated == "" || a.Unsupported == "" || a.Action == "" || len(a.Reasons) == 0 || a.AssessedAt == "" {
+		return "assessment needs outdated, unsupported, action, at least one reason and assessed_at"
 	}
 	if _, ok := parseWhen(a.AssessedAt); !ok {
 		return fmt.Sprintf("%q is not a date or RFC 3339 time", a.AssessedAt)
+	}
+	return ""
+}
+
+// checkResolution checks one resolve decision before it is applied. The
+// subject_id is the link to an existing component; a resolution never
+// creates an asset or a scan.
+func checkResolution(r *resolutionRow) string {
+	if r.Kind != "assetcheck-resolution" {
+		return fmt.Sprintf("kind %q is not assetcheck-resolution", r.Kind)
+	}
+	if r.SchemaVersion != 1 {
+		return fmt.Sprintf("schema version %d is not known to this version", r.SchemaVersion)
+	}
+	if r.SubjectID == "" {
+		return "resolution has no subject_id naming the assetlist component it resolved"
+	}
+	if r.ProductID == "" && r.Release == "" && r.ApprovedModel == "" {
+		return "resolution has no product_id, release or approved_model to save"
 	}
 	return ""
 }
@@ -601,6 +660,14 @@ func newImportPlan(cmd *cobra.Command, s *store.Store, opts importOptions, recor
 	for _, r := range records {
 		if r.assessment != nil {
 			p.importAssessment(r.assessment, r.path, r.line)
+			if p.errors > 0 {
+				return p, nil
+			}
+		}
+	}
+	for _, r := range records {
+		if r.resolution != nil {
+			p.importResolution(r.resolution, r.path, r.line)
 			if p.errors > 0 {
 				return p, nil
 			}
@@ -1163,6 +1230,20 @@ func (p *plan) importAssessment(a *assessmentRow, path string, line int) {
 		p.fail(path, line, "exists", "assessment subject %s is not a component in this inventory", a.SubjectID)
 		return
 	}
+	if a.SchemaVersion >= 2 {
+		if a.Asset.ID != component.AssetID {
+			p.fail(path, line, "relation", "assessment asset %s is not component %s's asset %s", a.Asset.ID, a.SubjectID, component.AssetID)
+			return
+		}
+		if a.Asset.ServiceID != "" && a.Asset.ServiceID != component.ServiceID {
+			p.fail(path, line, "relation", "assessment service %s is not component %s's service", a.Asset.ServiceID, a.SubjectID)
+			return
+		}
+		if msg := p.checkEvidenceRelation(a.SubjectID, a.Evidence); msg != "" {
+			p.fail(path, line, "relation", "%s", msg)
+			return
+		}
+	}
 	identity := identityFromComponent(a.Subject)
 	identity.AssetID, identity.ServiceID = component.AssetID, component.ServiceID
 	if err := identity.Validate(); err != nil {
@@ -1172,6 +1253,7 @@ func (p *plan) importAssessment(a *assessmentRow, path string, line int) {
 	rec := &model.Record{
 		Kind: model.KindAssessment, SchemaVersion: model.SchemaVersion,
 		SubjectID: a.SubjectID, Assessed: &identity,
+		Asset: a.Asset, Evidence: a.Evidence,
 		Outdated: a.Outdated, Unsupported: a.Unsupported, Action: a.Action,
 		Latest: a.Latest, Reasons: slices.Clone(a.Reasons), AssessedAt: a.AssessedAt,
 	}
@@ -1179,11 +1261,95 @@ func (p *plan) importAssessment(a *assessmentRow, path string, line int) {
 		return
 	}
 	rec.ID = p.s.IDs().Next(model.KindAssessment)
+	if err := rec.Validate(); err != nil {
+		p.fail(path, line, "records", "assessment: %v", err)
+		return
+	}
 	if err := p.s.Add(rec); err != nil {
 		p.fail(path, line, "records", "assessment: %v", err)
 		return
 	}
 	p.changed[rec.ID] = true
+}
+
+// checkEvidenceRelation confirms every observation that names an inventory
+// sighting is still about the assessment's component. Evidence from a direct
+// producer without an observation_id is kept as sent.
+func (p *plan) checkEvidenceRelation(subjectID string, evidence *model.AssessmentEvidence) string {
+	for i, observation := range evidence.Observations {
+		componentID := evidenceExtra(observation, "component_id")
+		if componentID != "" && componentID != subjectID {
+			return fmt.Sprintf("assessment evidence %d is about component %s, not %s", i+1, componentID, subjectID)
+		}
+		id := evidenceExtra(observation, "observation_id")
+		if id == "" {
+			continue
+		}
+		stored := p.s.Get(model.KindObservation, id)
+		if stored == nil {
+			return fmt.Sprintf("assessment evidence %d names observation %s, which is not in this inventory", i+1, id)
+		}
+		if stored.ComponentID != subjectID {
+			return fmt.Sprintf("assessment evidence %d names observation %s, which is about component %s", i+1, id, stored.ComponentID)
+		}
+	}
+	return ""
+}
+
+// evidenceExtra reads one string member of a shared observation's extras.
+func evidenceExtra(observation ckrecord.Observation, name string) string {
+	raw, ok := observation.Extra[name]
+	if !ok {
+		return ""
+	}
+	var value string
+	if json.Unmarshal(raw, &value) != nil {
+		return ""
+	}
+	return value
+}
+
+// importResolution applies a resolve decision to the component named by
+// subject_id. It changes only that component's overrides and approved model;
+// no scan, asset, service or sighting is created.
+func (p *plan) importResolution(r *resolutionRow, path string, line int) {
+	component := p.s.Get(model.KindComponent, r.SubjectID)
+	if component == nil {
+		p.fail(path, line, "exists", "resolution subject %s is not a component in this inventory", r.SubjectID)
+		return
+	}
+	next := component.Clone()
+	changed := false
+	setOverride := func(name, value string) {
+		if value == "" {
+			return
+		}
+		if next.Overrides == nil {
+			next.Overrides = map[string]any{}
+		}
+		if fmt.Sprint(next.Overrides[name]) != value {
+			next.Overrides[name] = value
+			changed = true
+		}
+	}
+	setOverride("product_id", r.ProductID)
+	setOverride("release", r.Release)
+	if r.ApprovedModel != "" && next.ApprovedModel != r.ApprovedModel {
+		next.ApprovedModel = r.ApprovedModel
+		changed = true
+	}
+	if !changed {
+		return
+	}
+	if err := next.Validate(); err != nil {
+		p.fail(path, line, "records", "resolution: %v", err)
+		return
+	}
+	if err := p.s.Put(next); err != nil {
+		p.fail(path, line, "write", "%v", err)
+		return
+	}
+	p.changed[next.ID] = true
 }
 
 // assessmentExists reports whether the same verdict about the same identity

@@ -105,7 +105,9 @@ recomputes the value, which is how an edit is undone.
 
 The assessment is not part of this projection. It is separate evidence about
 the identity it names and applies only while the computed identity still
-matches.
+matches. An assessment may also keep the asset context and the shared
+observation records it used, so the evidence-in-assessment hand-off does not
+lose the relation to the component, asset or service.
 
 ### Verification
 

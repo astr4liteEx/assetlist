@@ -161,3 +161,16 @@ func TestDefaultsComeFromTheEnvironment(t *testing.T) {
 		t.Errorf("default bin = %q", got)
 	}
 }
+
+func TestComponentGetSkipsSharedObservationEvidence(t *testing.T) {
+	text := `{"kind":"inventory-component","schema_version":1,"id":"C-001","type":"software","asset_id":"A-001","identity":{"product":"nginx","version":"1.24"}}` + "\n" +
+		`{"kind":"observation","schema_version":1,"scanner":"nessus","check_id":"100003","title":"a claim","target":{"host":"web01.example.test"},"component_id":"C-001"}` + "\n"
+	var components []*Component
+	warnings, err := decodeLines(text, &components)
+	if err != nil {
+		t.Fatalf("decodeLines: %v", err)
+	}
+	if len(warnings) != 0 || len(components) != 1 || components[0].ID != "C-001" {
+		t.Fatalf("components = %#v, warnings = %v", components, warnings)
+	}
+}

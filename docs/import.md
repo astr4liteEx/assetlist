@@ -2,8 +2,8 @@
 
 `assetlist import` is how a scan enters a project inventory. It reads chainkit's
 shared `host`, `component`, `service` and `observation` records, report's
-`scope` rows, and `assetcycle-assessment` records, from JSON Lines files or
-stdin. It never parses a scanner's XML: the scan tool (`scanparse assets` and
+`scope` rows, `assetcycle-assessment` records and `assetcheck-resolution`
+answers, from JSON Lines files or stdin. It never parses a scanner's XML: the scan tool (`scanparse assets` and
 `scanparse results`) already does that.
 
 ```sh
@@ -33,6 +33,7 @@ hosts.
 | `observation` | one scanner claim, attached to the product's component when one is found |
 | `scope` | seeds or joins an asset; the row stays on the asset as provenance |
 | `assetcycle-assessment` | one checker verdict stored as `inventory-assessment` about the component named by `subject_id` |
+| `assetcheck-resolution` | a person's product or hardware answer applied to the component named by `subject_id`; no scan or host is created |
 | `problem` | passed through unchanged; an error stops the import |
 
 Records from two scanners, a rescan and an older scan are all evidence.
@@ -79,7 +80,9 @@ A component's current identity is projected from its observations and the
 person's `overrides` every time it is read. An import:
 
 - appends observations; it never edits or deletes one;
-- never changes a verification, a rejection or an override;
+- never changes a verification, a rejection or an override; the one exception
+  is an explicit `assetcheck-resolution` answer, which is a person's decision
+  and is applied to the named component;
 - reuses a rejected component for a later sighting instead of creating a new
   unverified one;
 - leaves a verified component verified, even when the new value disagrees. The
@@ -104,19 +107,50 @@ report's home for the agreement. Import therefore reports the range row as a
 warning and does not store it. Assets are not marked out of scope; that needs a
 scope store and is left for a later decision.
 
-## Assessments
+## Assessments and resolutions
 
 `assetcheck check` reads components and emits one `assetcycle-assessment`
-for each. Import stores each one as an `inventory-assessment`: the verdict
-members keep their names, and the assessed identity is the subject component
-plus the asset and service the inventory already knows. An assessment must
-name `subject_id`; a shared component that never came from this inventory
-cannot be attached and is refused.
+for each. The current contract is schema version 2: it keeps the verdict
+members, names the component by `subject_id`, carries the component's asset
+context (`asset`: asset and service IDs, hostname, aliases, addresses) and an
+`evidence` object with the shared `observation` records it used. Import stores
+all of that on the `inventory-assessment`, so the asset relation and the
+evidence survive even if the asset later changes.
+
+An assessment must name `subject_id`; a shared component that never came from
+this inventory cannot be attached and is refused. A version 2 assessment must
+also carry `asset` and an `evidence.observations` array. An evidence
+observation that names an inventory `observation_id` must still belong to the
+assessment's component; a mismatched relation is refused and nothing is
+written. Version 1 verdict-only assessments are still read as legacy records.
 
 The same verdict about the same identity at the same `assessed_at` is
 imported once, so running `check` twice does not add a second assessment.
 The summary reads the newest assessment that still applies to the verified
 identity.
+
+`assetcheck resolve` emits `assetcheck-resolution` records for inventory
+components. Import applies `product_id` and `release` as the component's
+overrides and `approved_model` as its approval; it never creates an asset,
+service, scan or sighting. A later `check` therefore finds the saved answers.
+
+## Hand-off to assetcheck
+
+`assetlist component get` prints the component view with its derived
+`identity`, its `asset` context and its `review`, followed by one shared
+`observation` record for each sighting the inventory relates to that
+component. The observation's `product` is filled from the projected identity
+and its `component_id` and `observation_id` extras keep the inventory
+relation. That is what makes the documented pipeline carry evidence:
+
+```sh
+assetlist component get | assetcheck check --knowledgebase knowledgebase | assetlist import
+assetlist component get | assetcheck resolve --knowledgebase knowledgebase | assetlist import
+```
+
+The first pipeline stores the assessment and its evidence; the second stores
+the answers on the named component. `assetcheck` consumes the observation
+records and does not echo them, so `import` does not create a scan for them.
 
 ## Problems and atomicity
 
