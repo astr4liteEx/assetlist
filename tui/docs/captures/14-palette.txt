@@ -12,8 +12,8 @@ assetlist  Report  assetlist.jsonl
            │  up  Move up                                                                         │
            │  top  Go to the top                                                                  │
            │  bottom  Go to the bottom                                                            │
-           │  open  Expand the item, or give a run the keys                                       │
-           │  back  Leave the expanded item, or Runs                                              │
+           │  open  Open the selected row, or expand the asset                                    │
+           │  back  Close the inspector, or leave the expanded item                               │
            │  copy  Copy the selected item's text                                                 │
            │  copy_ref  Copy the selected item's ID or path                                       │
            │  view_review  Show the Review queue                                                  │

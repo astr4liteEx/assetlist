@@ -1059,13 +1059,15 @@ func firstField(label string) string {
 	return fields[0]
 }
 
-// mergeConfirmation names what moves and what stays before asset merge.
+// mergeConfirmation names what moves and what stays before asset merge. The
+// revisions are the same values passed as --if-rev, so the preview and the
+// guard name one snapshot.
 func (a *App) mergeConfirmation(source, target string) string {
 	src, dst := a.data.Asset(source), a.data.Asset(target)
 	lines := []string{"The target is kept; the source disappears."}
 	if src != nil && dst != nil {
-		lines = append(lines, "Source: "+src.ID+"  "+src.Title())
-		lines = append(lines, "Target: "+dst.ID+"  "+dst.Title())
+		lines = append(lines, "Source: "+src.ID+"  "+src.Title()+"  rev "+src.Rev)
+		lines = append(lines, "Target: "+dst.ID+"  "+dst.Title()+"  rev "+dst.Rev)
 		srcComponents := a.data.ComponentsOn(source)
 		dstServices := len(a.data.ServicesOn(target))
 		lines = append(lines, fmt.Sprintf("Moves: %d components, %d services, %d sightings; %d services already on the target merge by port.",
@@ -1078,28 +1080,29 @@ func (a *App) mergeConfirmation(source, target string) string {
 					lines = append(lines, fmt.Sprintf("  … and %d more", len(srcComponents)-6))
 					break
 				}
-				lines = append(lines, "  "+c.ID+"  "+c.Title())
+				lines = append(lines, "  "+c.ID+"  "+c.Title()+"  rev "+c.Rev)
 			}
 		}
 	}
-	lines = append(lines, "The whole change is one asset merge command.")
+	lines = append(lines, "The whole change is one asset merge command. A changed source, target or component refuses the merge with exit 3 and writes nothing.")
 	return strings.Join(lines, "\n")
 }
 
-// splitConfirmation names the components that move and those that stay.
+// splitConfirmation names the components that move and those that stay. The
+// new asset has no revision yet; the source and moved components are guarded.
 func (a *App) splitConfirmation(source, hostname string, ids []string) string {
 	moved := map[string]bool{}
 	for _, id := range ids {
 		moved[id] = true
 	}
-	lines := []string{fmt.Sprintf("Create %s and move these components from %s:", hostname, source)}
+	lines := []string{fmt.Sprintf("Create %s and move these components from %s (rev %s):", hostname, source, a.recordRev(source))}
 	for i, id := range ids {
 		if i == 6 {
 			lines = append(lines, fmt.Sprintf("  … and %d more", len(ids)-6))
 			break
 		}
 		if c := a.data.Component(id); c != nil {
-			lines = append(lines, "  "+c.ID+"  "+c.Title())
+			lines = append(lines, "  "+c.ID+"  "+c.Title()+"  rev "+c.Rev)
 		} else {
 			lines = append(lines, "  "+id)
 		}
@@ -1123,6 +1126,7 @@ func (a *App) splitConfirmation(source, hostname string, ids []string) string {
 		}
 	}
 	lines = append(lines, "Services that only serve the moved components follow them; shared services are copied.")
+	lines = append(lines, "The new asset has no revision yet; the source and moved components are guarded. A changed one refuses the split with exit 3 and writes nothing.")
 	return strings.Join(lines, "\n")
 }
 

@@ -538,15 +538,21 @@ func TestMergeAndSplitAskFirst(t *testing.T) {
 	if cmd := a.submitForm(); cmd != nil {
 		t.Fatal("merge ran before confirmation")
 	}
-	if a.confirm == nil || !strings.Contains(screen(a), "Merge A-001 into A-002") {
+	text := screen(a)
+	if a.confirm == nil || !strings.Contains(text, "Merge A-001 into A-002") {
 		t.Fatal("merge did not ask for confirmation")
+	}
+	for _, rev := range []string{"aaaa000000000001", "aaaa000000000002", "1111111111111111", "2222222222222222", "3333333333333333"} {
+		if !strings.Contains(text, rev) {
+			t.Errorf("merge confirmation lacks revision %s:\n%s", rev, text)
+		}
 	}
 	_, cmd := a.Update(keyMsg('y'))
 	if cmd == nil {
 		t.Fatal("yes did not return the merge command")
 	}
 	a.Update(cmd())
-	want := "asset merge A-001 --into A-002 --if-rev A-001=aaaa000000000001 --if-rev A-002=aaaa000000000002"
+	want := "asset merge A-001 --into A-002 --if-rev A-001=aaaa000000000001 --if-rev A-002=aaaa000000000002 --if-rev C-001=1111111111111111 --if-rev C-002=2222222222222222 --if-rev C-003=3333333333333333"
 	if key(runner.calls[0]) != want {
 		t.Errorf("merge = %q, want %q", key(runner.calls[0]), want)
 	}
@@ -564,8 +570,14 @@ func TestMergeAndSplitAskFirst(t *testing.T) {
 	if cmd := a.submitForm(); cmd != nil {
 		t.Fatal("split ran before confirmation")
 	}
-	if a.confirm == nil || !strings.Contains(screen(a), "Split from A-001") {
+	text = screen(a)
+	if a.confirm == nil || !strings.Contains(text, "Split from A-001") {
 		t.Fatal("split did not ask for confirmation")
+	}
+	for _, rev := range []string{"aaaa000000000001", "2222222222222222", "3333333333333333"} {
+		if !strings.Contains(text, rev) {
+			t.Errorf("split confirmation lacks revision %s:\n%s", rev, text)
+		}
 	}
 	_, cmd = a.Update(keyMsg('y'))
 	if cmd == nil {
@@ -600,6 +612,65 @@ func TestCommandFailureIsVisible(t *testing.T) {
 		!strings.Contains(text, "C-002 changed since it was read") {
 		t.Fatalf("command failure is not visible:\n%s", text)
 	}
+}
+
+func TestMergeAndSplitShowAStalePreview(t *testing.T) {
+	t.Run("merge", func(t *testing.T) {
+		a, runner := newTestApp(t)
+		a.switchView(ViewAssets)
+		a.selectInventory("A-001")
+		a.handleAction(ActionMerge)
+		a.form.form.SetValue(0, "A-002")
+		if cmd := a.submitForm(); cmd != nil {
+			t.Fatal("merge ran before confirmation")
+		}
+		runner.fail = func(args []string) (Result, bool) {
+			if strings.HasPrefix(key(args), "asset merge A-001 ") {
+				return Result{Stderr: "assetlist: A-001 changed since it was read; refreshed, try again", Code: 3, Err: fmt.Errorf("exit 3")}, true
+			}
+			return Result{}, false
+		}
+		_, cmd := a.Update(keyMsg('y'))
+		if cmd == nil {
+			t.Fatal("yes did not return the merge command")
+		}
+		a.Update(cmd())
+		text := screen(a)
+		for _, want := range []string{"The command did not finish", "nothing was written (exit 3)", "A-001 changed since it was read"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("stale merge screen lacks %q:\n%s", want, text)
+			}
+		}
+	})
+
+	t.Run("split", func(t *testing.T) {
+		a, runner := newTestApp(t)
+		a.switchView(ViewAssets)
+		a.selectInventory("A-001")
+		a.handleAction(ActionSplit)
+		a.form.form.SetValue(0, "web02.example.test")
+		a.form.form.SetValue(3, "C-002,C-003")
+		if cmd := a.submitForm(); cmd != nil {
+			t.Fatal("split ran before confirmation")
+		}
+		runner.fail = func(args []string) (Result, bool) {
+			if strings.HasPrefix(key(args), "asset split A-001 ") {
+				return Result{Stderr: "assetlist: C-002 changed since it was read; refreshed, try again", Code: 3, Err: fmt.Errorf("exit 3")}, true
+			}
+			return Result{}, false
+		}
+		_, cmd := a.Update(keyMsg('y'))
+		if cmd == nil {
+			t.Fatal("yes did not return the split command")
+		}
+		a.Update(cmd())
+		text := screen(a)
+		for _, want := range []string{"The command did not finish", "nothing was written (exit 3)", "C-002 changed since it was read"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("stale split screen lacks %q:\n%s", want, text)
+			}
+		}
+	})
 }
 
 func TestEmptyAndLargeLists(t *testing.T) {
@@ -1087,8 +1158,17 @@ func TestReportRefreshRunsSummaryAgain(t *testing.T) {
 func TestHelpPaletteAndCopy(t *testing.T) {
 	a, _ := newTestApp(t)
 	a.handleAction(shared.ActionHelp)
-	if !a.help || !strings.Contains(screen(a), "Keys") || !strings.Contains(screen(a), "Verify the selected components") {
-		t.Fatalf("help is not visible:\n%s", screen(a))
+	text := screen(a)
+	if !a.help || !strings.Contains(text, "Keys") || !strings.Contains(text, "Verify the selected components") {
+		t.Fatalf("help is not visible:\n%s", text)
+	}
+	if !strings.Contains(text, "assetlist keys") {
+		t.Errorf("help does not use assetlist wording:\n%s", text)
+	}
+	for _, unwanted := range []string{"report-tui", "Runs"} {
+		if strings.Contains(text, unwanted) {
+			t.Errorf("help still contains %q:\n%s", unwanted, text)
+		}
 	}
 	a.Update(keyMsg(tea.KeyEsc))
 	if a.help {

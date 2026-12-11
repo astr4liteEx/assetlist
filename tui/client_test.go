@@ -223,3 +223,21 @@ func TestReadsRefuseAnUnknownSchemaVersionForEveryKind(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveFilePrefersExplicitThenEnvironmentThenDefault(t *testing.T) {
+	getenv := func(name string) string {
+		if name == "ASSETLIST_FILE" {
+			return "env.jsonl"
+		}
+		return ""
+	}
+	if got := ResolveFile("explicit.jsonl", getenv); got != "explicit.jsonl" {
+		t.Errorf("explicit file = %q", got)
+	}
+	if got := ResolveFile("", getenv); got != "env.jsonl" {
+		t.Errorf("environment file = %q", got)
+	}
+	if got := ResolveFile("", func(string) string { return "" }); got != "assetlist.jsonl" {
+		t.Errorf("default file = %q", got)
+	}
+}

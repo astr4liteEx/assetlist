@@ -74,11 +74,13 @@ observations and the stored decision, never stored itself.
 A command that changes one named record also takes `--if-rev <rev>`: pass the
 record's printed `rev` to refuse the change if the record changed since it was
 read. A stale revision is exit 3 and nothing is written; re-read and try again.
-`assetlist-tui` uses this for verification, rejection and version corrections.
-`asset merge` and `asset split` take the repeatable `--if-rev ID=REV` form so
-one command can guard every record its preview named; the TUI passes the source,
-target and selected component revisions. A missing or changed guarded record is
-exit 3 and the whole change is refused.
+`assetlist-tui` uses this for verification, rejection, note edits, version
+corrections, merge and split. `asset merge` and `asset split` take the
+repeatable `--if-rev ID=REV` form so one command can guard every record its
+preview named; merge guards the source, target and moved components, while
+split guards the source and moved components (the new asset has no revision
+yet). A missing or changed guarded record is exit 3 and the whole change is
+refused.
 
 `assetlist import` merges shared `host`, `component`, `service` and
 `observation` records and report `scope` rows. One invocation is one scan:
@@ -163,7 +165,13 @@ terminal; build it and read [tui/README.md](tui/README.md) for its keys:
 ```sh
 (cd tui && go build -o ../../bin/assetlist-tui ./cmd/assetlist-tui)
 PATH="$PWD/../bin:$PATH" assetlist tui
+PATH="$PWD/../bin:$PATH" assetlist --file project.assetlist.jsonl tui
 ```
+
+`assetlist --file PATH tui` carries the host's file into the TUI, and
+`assetlist tui --file PATH` names it directly. An explicit `--file` after
+`tui` wins over the host value, which wins over `$ASSETLIST_FILE`, then
+`./assetlist.jsonl`.
 
 Review is the daily work queue; Inventory is one browser whose asset rows
 expand to their components and services, with type filters, search, sort,
@@ -211,4 +219,7 @@ by [tui/scripts/capture_tmux.py](tui/scripts/capture_tmux.py), are in
 - Step 05.5: the exact write/exit contract (exit 3 for stale or failed writes,
   16 MiB record limit), typed review flags in the versioned component view,
   merge/split revision guards and report-output contract tests.
+- Step 05.6: the TUI carries the host's `--file` into the extension, names the
+  guarded source, target and component revisions in its merge/split
+  confirmation, and documents the live flag, theme path and help.
 - Branch `rebuild` is the integration branch. The repository has no remote.

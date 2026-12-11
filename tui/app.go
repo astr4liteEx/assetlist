@@ -116,6 +116,14 @@ const (
 // ctrl-p so slash is the Review queue's quick search, as the redesign asks.
 func Catalog() shared.Catalog {
 	c := shared.CommonCatalog()
+	for i := range c {
+		switch c[i].Action {
+		case shared.ActionOpen:
+			c[i].Summary = "Open the selected row, or expand the asset"
+		case shared.ActionBack:
+			c[i].Summary = "Close the inspector, or leave the expanded item"
+		}
+	}
 	return append(c,
 		shared.Definition{Action: ActionViewReview, Summary: "Show the Review queue", Scope: shared.GlobalScope(), Defaults: []string{"1"}, Works: true},
 		shared.Definition{Action: ActionViewInventory, Summary: "Show the Inventory browser", Scope: shared.GlobalScope(), Defaults: []string{"2"}, Works: true},
@@ -476,7 +484,11 @@ func (a *App) applyLoaded(msg loadedMsg) tea.Cmd {
 func (a *App) applyCommand(msg commandDoneMsg) tea.Cmd {
 	a.loading = false
 	if !msg.result.OK() {
-		a.setError(msg.label, msg.result.Message())
+		detail := msg.result.Message()
+		if msg.result.Code == 3 {
+			detail = "nothing was written (exit 3); " + detail
+		}
+		a.setError(msg.label, detail)
 		return a.refreshCmd()
 	}
 	a.errText = ""
@@ -1527,7 +1539,11 @@ func (a *App) submitForm() tea.Cmd {
 		source := f.source
 		a.form = nil
 		args := []string{"asset", "merge", source, "--into", target}
-		args = append(args, a.revisionArgs(source, target)...)
+		guarded := []string{source, target}
+		for _, c := range a.data.ComponentsOn(source) {
+			guarded = append(guarded, c.ID)
+		}
+		args = append(args, a.revisionArgs(guarded...)...)
 		a.confirm = &confirmState{
 			title: "Merge " + source + " into " + target + "?",
 			text:  a.mergeConfirmation(source, target),
@@ -1613,6 +1629,17 @@ func (a *App) rebuild() {
 	a.buildReport()
 }
 
+// recordRev is the revision the loaded view carries for an ID.
+func (a *App) recordRev(id string) string {
+	if asset := a.data.Asset(id); asset != nil {
+		return asset.Rev
+	}
+	if component := a.data.Component(id); component != nil {
+		return component.Rev
+	}
+	return ""
+}
+
 // revisionArgs names the records whose preview was confirmed. The command
 // refuses with exit 3 if any of them changed after the TUI read it.
 func (a *App) revisionArgs(ids ...string) []string {
@@ -1623,13 +1650,7 @@ func (a *App) revisionArgs(ids ...string) []string {
 			continue
 		}
 		seen[id] = true
-		rev := ""
-		if asset := a.data.Asset(id); asset != nil {
-			rev = asset.Rev
-		} else if component := a.data.Component(id); component != nil {
-			rev = component.Rev
-		}
-		if rev != "" {
+		if rev := a.recordRev(id); rev != "" {
 			out = append(out, "--if-rev", id+"="+rev)
 		}
 	}

@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/json/jsontext"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -32,20 +33,24 @@ func main() {
 	}
 	fs := flag.NewFlagSet("assetlist-tui", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	file := fs.String("file", tui.DefaultFile(os.Getenv), "The inventory ($ASSETLIST_FILE, or ./assetlist.jsonl)")
+	file := fs.String("file", "", "The inventory; an explicit --file wins over $ASSETLIST_FILE, then ./assetlist.jsonl")
 	theme := fs.String("theme", envOr("ASSETLIST_THEME", "charm"), "Theme: charm, terminal or light, or themes/<name>.yaml")
 	bin := fs.String("assetlist", tui.BinFromEnv(os.Getenv), "The inventory command to run")
 	fs.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: assetlist-tui [flags]\n\nRuns as `assetlist tui` when assetlist-tui is on PATH.\n\nFlags:\n")
+		fmt.Fprintf(os.Stderr, "Usage: assetlist-tui [flags]\n\nRuns as `assetlist tui` when assetlist-tui is on PATH.\nA global `assetlist --file PATH tui` is carried here as the TUI's --file;\nan explicit --file after `tui` wins.\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(os.Args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
 		os.Exit(2)
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprintf(os.Stderr, "assetlist-tui: takes no arguments, got %s\n", strings.Join(fs.Args(), " "))
 		os.Exit(2)
 	}
+	filePath := tui.ResolveFile(*file, os.Getenv)
 	inventory, err := tui.ResolveBin(*bin)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "assetlist-tui: cannot run the inventory command: %v\n", err)
@@ -57,8 +62,8 @@ func main() {
 	}
 
 	look, problems := shared.ThemeByName(*theme, configDir(), shared.ProfileFromEnv(os.Getenv))
-	app := tui.New(tui.Client{Bin: inventory, File: *file}, look)
-	app.SetFile(*file)
+	app := tui.New(tui.Client{Bin: inventory, File: filePath}, look)
+	app.SetFile(filePath)
 	app.SetClip(os.Stdout)
 	if len(problems) > 0 {
 		app.Note("theme: " + strings.Join(problems, "; "))
