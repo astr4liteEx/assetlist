@@ -116,7 +116,10 @@ scope store and is left for a later decision.
 ## Assessments and resolutions
 
 `assetcheck check` reads components and emits one `assetcycle-assessment`
-for each. The current contract is schema version 2: it keeps the verdict
+for each. That kind is the stable historical identifier, not a stale project
+name: assetlist's import switch accepts it, and a rename or alias needs
+per-consumer evidence (this switch, stored assessments, `$id` resolvers) plus
+a tested migration (U2/S22). The current contract is schema version 2: it keeps the verdict
 members, names the component by `subject_id`, carries the component's asset
 context (`asset`: asset and service IDs, hostname, aliases, addresses) and an
 `evidence` object with the shared `observation` records it used. When a
