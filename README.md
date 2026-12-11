@@ -156,7 +156,9 @@ tests for the command and for [the TUI module](tui/README.md).
 `assetlist tui` is a separate `assetlist-tui` binary found on `PATH` through
 extension dispatch. It has Review, Inventory and Report spaces, reads through
 the public commands and changes the file only by running them. It needs a
-terminal; build it and read [tui/README.md](tui/README.md) for its keys:
+terminal; build it and read [tui/README.md](tui/README.md) for its keys.
+The TUI is an extension: it is trusted code that runs with your permissions,
+and no sandbox is claimed. Install and run only code you trust.
 
 ```sh
 (cd tui && go build -o ../../bin/assetlist-tui ./cmd/assetlist-tui)

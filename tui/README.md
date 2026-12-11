@@ -29,7 +29,9 @@ PATH="$PWD/../bin:$PATH" assetlist tui
 
 `assetlist tui` uses the extension protocol: the host finds
 `assetlist-tui` on `PATH`, reads its `--describe` answer and passes
-`ASSETLIST_BIN`. A global `assetlist --file PATH tui` is carried into the TUI
+`ASSETLIST_BIN`. It is trusted code, like every extension: it runs with your
+permissions and no sandbox is claimed. A global `assetlist --file PATH tui`
+is carried into the TUI
 as its `--file`; `assetlist tui --file PATH` does the same directly. An
 explicit `--file` after `tui` wins over the host value, which wins over
 `$ASSETLIST_FILE`, then `./assetlist.jsonl`.
