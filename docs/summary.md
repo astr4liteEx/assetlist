@@ -34,6 +34,15 @@ both are present so a template can use either. `support`, `latest`,
 component has more than one assessment, the newest `assessed_at` that still
 applies to the identity is the one used, then the higher ID for a tie; the
 component view uses the same rule.
+
+These typed members are the contract report's six-column layout reads; report
+owns the Markdown layout and the section, not the rows. The primary members are
+`product`, `version`, `cves`, `unsupported`, `support`/`eol_date` and
+`targets`; report keeps the documented fallbacks for older rows. See report's
+`report/docs/table-layout.md` guide and the contract test in
+`internal/app/report_output_test.go`. This command writes the rows; it does
+not render a table or call report.
+
 `support` and `vulnx` come from the imported assessment, whose producer is
 assetcheck with lifecycle facts from the source platform. When an older
 verdict-only assessment has no `vulnx` member, `cves.error` is `not checked`;
