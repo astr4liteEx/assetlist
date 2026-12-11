@@ -24,6 +24,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/astr4liteEx/chainkit/cli"
+	"github.com/astr4liteEx/chainkit/cpe"
 	ckrecord "github.com/astr4liteEx/chainkit/record"
 
 	"github.com/astr4liteEx/assetlist/internal/model"
@@ -1196,55 +1197,11 @@ func samePath(a, b string) bool {
 }
 
 // sameCPEKey says two CPE names are one product, whatever their versions.
+// The key rule and its wildcard/address policy live in chainkit/cpe.
 func sameCPEKey(a, b string) bool {
-	ka, oka := cpeProductKey(a)
-	kb, okb := cpeProductKey(b)
+	ka, oka := cpe.ProductKey(a)
+	kb, okb := cpe.ProductKey(b)
 	return oka && okb && ka == kb
-}
-
-func cpeProductKey(s string) (string, bool) {
-	s = strings.ToLower(strings.TrimSpace(s))
-	var fields []string
-	switch {
-	case strings.HasPrefix(s, "cpe:2.3:"):
-		fields = splitCPE(s[len("cpe:2.3:"):])
-	case strings.HasPrefix(s, "cpe:/"):
-		fields = splitCPE(s[len("cpe:/"):])
-	case strings.HasPrefix(s, "x-cpe:/"):
-		fields = splitCPE(s[len("x-cpe:/"):])
-	default:
-		return "", false
-	}
-	if len(fields) < 3 {
-		return "", false
-	}
-	for i, f := range fields {
-		if f == "*" || f == "-" {
-			fields[i] = ""
-		}
-	}
-	if !slices.Contains([]string{"a", "o", "h"}, fields[0]) || fields[1] == "" || fields[2] == "" {
-		return "", false
-	}
-	return strings.Join(fields[:3], ":"), true
-}
-
-func splitCPE(s string) []string {
-	var out []string
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		switch {
-		case s[i] == '\\' && i+1 < len(s):
-			i++
-			b.WriteByte(s[i])
-		case s[i] == ':':
-			out = append(out, b.String())
-			b.Reset()
-		default:
-			b.WriteByte(s[i])
-		}
-	}
-	return append(out, b.String())
 }
 
 // componentObservation appends one sighting of a component. The same scan
