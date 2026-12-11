@@ -90,8 +90,10 @@ twice. Scope rows name one host or address and stay on the asset as provenance;
 range rows are warned about, because the six stored kinds have no scope store.
 Upstream error problems leave the file untouched and exit 1. A shared record
 whose `schema_version` this importer does not know is refused the same way;
-missing versions are 1, and a report `scope` row is version 3. A write that
-cannot complete exits 3. See [docs/import.md](docs/import.md) for the matching
+missing versions are 1, and a report `scope` row is version 3. For unattended
+input, `--expect-records N` refuses the import unless the stream has exactly N
+non-blank records, so a producer killed after a clean prefix is caught. A write
+that cannot complete exits 3. See [docs/import.md](docs/import.md) for the matching
 rules and every case.
 
 `asset merge <source> --into <target>` corrects an asset split by mistake. The

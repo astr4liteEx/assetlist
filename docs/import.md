@@ -176,7 +176,20 @@ untouched; the command exits 1. A shared `host`, `component`, `service` or
 `observation` record is version 1, and a report `scope` row is version 3; a
 missing version is 1, and any other version is refused rather than decoded as
 the old shape. A write that cannot complete (a changed file, a lock timeout or
-a failed replacement) leaves the old file and exits 3. Upstream `problem`
+a failed replacement) leaves the old file and exits 3.
+
+## Completeness
+
+A JSON Lines stream has no status line: a producer killed after printing good
+records but before its error `problem` leaves a clean prefix. For unattended
+input, pass `--expect-records N` with the number of non-blank record lines you
+expect; a different count is one `records` error problem and nothing is
+written. Count the producer's whole output (problems included), for example
+`scanparse assets scan.nessus > scan.jsonl` then `grep -c . scan.jsonl`, or a
+manifest that records the count. Without the flag, import keeps its documented
+read-to-the-end behaviour and a warning-only stream still imports. The flag is
+an input check, not a new record kind, and it cannot cover a producer that
+stops exactly at the expected count. Upstream `problem`
 records are copied through byte for byte. Warnings are passed on and the good
 records are imported.
 

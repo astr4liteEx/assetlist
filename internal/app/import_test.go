@@ -1192,3 +1192,24 @@ func TestImportRefusesUnknownSharedVersions(t *testing.T) {
 		})
 	}
 }
+
+// TestImportExpectRecords checks A3's sink-side completeness manifest: a
+// stream shorter than the count the caller expected writes nothing.
+func TestImportExpectRecords(t *testing.T) {
+	inventory := newInventory(t)
+	path := filepath.Join("..", "..", "testdata", "import", "scan-two-hosts.jsonl")
+	short := runInvoke(t, inventory, "import", "--scan", "scan-two-hosts", "--expect-records", "6", path)
+	if short.code != 1 || !strings.Contains(short.stdout, `"rule":"records"`) || !strings.Contains(short.stderr, "expected 6 records, read 5") {
+		t.Fatalf("short stream = %d %q %q", short.code, short.stderr, short.stdout)
+	}
+	if scans := kindRecords(t, inventory, "inventory-scan"); len(scans) != 0 {
+		t.Fatalf("a short stream wrote %d scans", len(scans))
+	}
+	exact := runInvoke(t, inventory, "import", "--scan", "scan-two-hosts", "--expect-records", "5", path)
+	if exact.code != 0 {
+		t.Fatalf("exact stream = %d %q %q", exact.code, exact.stderr, exact.stdout)
+	}
+	if scans := kindRecords(t, inventory, "inventory-scan"); len(scans) != 1 {
+		t.Fatalf("an exact stream wrote %d scans, want 1", len(scans))
+	}
+}
