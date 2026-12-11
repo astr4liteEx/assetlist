@@ -34,7 +34,8 @@ both are present so a template can use either. `support`, `latest`,
 component has more than one assessment, the newest `assessed_at` that still
 applies to the identity is the one used, then the higher ID for a tie; the
 component view uses the same rule.
-`support` and `vulnx` come from the imported assessment. When an older
+`support` and `vulnx` come from the imported assessment, whose producer is
+assetcheck with lifecycle facts from the source platform. When an older
 verdict-only assessment has no `vulnx` member, `cves.error` is `not checked`;
 when it has no `support` member, `eol_date` is empty. The command does not
 invent either column.

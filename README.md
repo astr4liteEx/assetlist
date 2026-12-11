@@ -48,8 +48,8 @@ assetlist component add --type software --asset A-001 \
 	--product "Apache Tomcat" --version 8.5.62 --cpe cpe:/a:apache:tomcat
 assetlist component get C-001
 assetlist component get --todo
-assetlist component get | assetcheck check --knowledgebase knowledgebase | assetlist import
-assetlist component get | assetcheck resolve --knowledgebase knowledgebase | assetlist import
+assetlist component get | assetcheck check --sources sources | assetlist import
+assetlist component get | assetcheck resolve --sources sources | assetlist import
 assetlist component verify C-001 --note "version page on 8080"
 assetlist component verify C-001 --version 8.5.63 --note "vendor advisory"
 assetlist component reject C-009 --note "removed, stale registry entry"

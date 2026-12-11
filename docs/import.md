@@ -152,8 +152,8 @@ and its `component_id` and `observation_id` extras keep the inventory
 relation. That is what makes the documented pipeline carry evidence:
 
 ```sh
-assetlist component get | assetcheck check --knowledgebase knowledgebase | assetlist import
-assetlist component get | assetcheck resolve --knowledgebase knowledgebase | assetlist import
+assetlist component get | assetcheck check --sources sources | assetlist import
+assetlist component get | assetcheck resolve --sources sources | assetlist import
 ```
 
 The first pipeline stores the assessment and its evidence; the second stores
