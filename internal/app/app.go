@@ -23,8 +23,9 @@ import (
 	"github.com/astr4liteEx/assetlist/internal/store"
 )
 
-// Version is a development build's version.
-const Version = "dev"
+// Version is a development build's version; the shared release script stamps
+// it from the tag.
+var Version = "dev"
 
 // DefaultFile is the inventory of the folder a command is run in.
 const DefaultFile = "assetlist.jsonl"
@@ -291,7 +292,7 @@ func initCommand() *cobra.Command {
 func assetCommand() *cobra.Command {
 	noun := command("asset", "Assets: machines and devices", "assetlist asset add --hostname web01 --ip 192.0.2.10")
 	add := command("add", "Add an asset by hand", "assetlist asset add --hostname web01 --ip 192.0.2.10", record.RoleSink)
-	get := command("get [<id>...]", "Print assets, all or some", "assetlist asset get", "assetlist asset get A-001")
+	get := command("get [<id>...]", "Print assets, all or some", "assetlist asset get\nassetlist asset get A-001", record.RoleSource)
 	set := command("set <id> <member> <value>", "Fill in an asset member", "assetlist asset set A-001 site headquarters", record.RoleSink)
 	merge := assetMergeCommand()
 	split := assetSplitCommand()
@@ -394,7 +395,7 @@ func assetCommand() *cobra.Command {
 func componentCommand() *cobra.Command {
 	noun := command("component", "Components: operating systems, hardware and software", "assetlist component add --type software --asset A-001 --product Apache --version 1.2")
 	add := command("add", "Add a component by hand", "assetlist component add --type software --asset A-001 --product Apache --version 1.2", record.RoleSink)
-	get := command("get [<id>...]", "Print components with their computed identity", "assetlist component get", "assetlist component get --todo", "assetlist component get C-001")
+	get := command("get [<id>...]", "Print components with their computed identity", "assetlist component get\nassetlist component get --todo\nassetlist component get C-001", record.RoleSource)
 	set := command("set <id> <member> <value>", "Correct one identity member, or a component note", "assetlist component set C-001 version 8.5.62", record.RoleSink)
 	unset := command("unset <id> <member>", "Clear one correction or note", "assetlist component unset C-001 version", record.RoleSink)
 	verify := verifyCommand()
@@ -821,7 +822,7 @@ func extraValue(value string) jsontext.Value {
 }
 
 func listCommand() *cobra.Command {
-	cmd := command("list", "Print every inventory record", "assetlist list", "assetlist list --kind inventory-component")
+	cmd := command("list", "Print every inventory record", "assetlist list\nassetlist list --kind inventory-component", record.RoleSource)
 	cmd.Flags().StringArray("kind", nil, "Only these kinds")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if len(args) > 0 {
