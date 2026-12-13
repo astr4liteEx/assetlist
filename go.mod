@@ -3,7 +3,7 @@ module github.com/astr4liteEx/assetlist
 go 1.27.0
 
 require (
-	github.com/astr4liteEx/chainkit v0.0.0
+	github.com/astr4liteEx/chainkit v0.1.0
 	github.com/spf13/cobra v1.10.2
 )
 
