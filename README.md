@@ -47,7 +47,7 @@ scripts/install.sh --bin-dir "$HOME/.local/bin"
 
 The TUI is a nested Go module. Build it directly with `(cd tui && go build -o ../bin/assetlist-tui ./cmd/assetlist-tui)`. `scripts/release.sh --snapshot` builds the local Linux archives with `SHA256SUMS`.
 
-Part of the [suite](https://github.com/astr4liteEx/suite); once the first release is published, install it with `suite install assetlist`.
+Part of the [suite](https://github.com/astr4liteEx/suite); install it with `suite install assetlist`.
 
 > [!IMPORTANT]
 > assetlist is developed and tested on Linux, and releases are Linux only.
