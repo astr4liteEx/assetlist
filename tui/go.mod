@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	charm.land/bubbletea/v2 v2.2.0
-	github.com/astr4liteEx/chainkit v0.1.0
+	github.com/astr4liteEx/chainkit v0.1.1
 	github.com/astr4liteEx/chainkit/tui v0.1.0
 	github.com/charmbracelet/x/ansi v0.12.0
 )
